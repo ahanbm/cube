@@ -1,0 +1,541 @@
+import confetti from 'canvas-confetti';
+import { CubeState } from './engine/cubeState.js';
+import { RubiksRenderer } from './graphics/rubiksRenderer.js';
+import { Net2DRenderer } from './graphics/net2dRenderer.js';
+import { generateScramble } from './engine/scrambler.js';
+import { getSolutionMoves, groupSolutionSteps } from './engine/solver.js';
+import { sounds } from './audio/soundEffects.js';
+import { COLOR_THEMES } from './engine/constants.js';
+
+class RubiksApp {
+  constructor() {
+    this.cubeState = new CubeState();
+    this.currentTheme = 'classic';
+    this.currentModifier = ''; // '', "'", or "2"
+
+    // Timer state
+    this.timerState = 'idle'; // 'idle' | 'holding' | 'inspecting' | 'running'
+    this.timerStartTime = 0;
+    this.timerInterval = null;
+    this.inspectionCountdown = 15;
+    this.inspectionInterval = null;
+    this.moveCountInSolve = 0;
+
+    // Solver assistant state
+    this.solutionMoves = [];
+    this.solutionIndex = 0;
+    this.isAutoSolving = false;
+    this.autoSolveInterval = null;
+
+    this.initRenderers();
+    this.initUI();
+    this.initKeyBindings();
+    this.updateNet();
+  }
+
+  initRenderers() {
+    const container = document.getElementById('canvas-container');
+    const netCanvas = document.getElementById('net-canvas');
+
+    // 3D Three.js Renderer
+    this.renderer = new RubiksRenderer(container, this.cubeState, {
+      theme: this.currentTheme,
+      animationDuration: 220,
+      onMoveComplete: (move) => this.handleMoveComplete(move)
+    });
+
+    // 2D Unfolded Net Renderer
+    this.netRenderer = new Net2DRenderer(netCanvas, this.cubeState, () => {
+      return this.renderer.getTheme();
+    });
+
+    // Clicking a face on the 2D net moves the camera to inspect that face
+    this.netRenderer.onFaceClick = (face) => {
+      const faceToView = {
+        U: 'top',
+        D: 'bottom',
+        L: 'left',
+        R: 'right',
+        F: 'front',
+        B: 'back'
+      };
+      if (faceToView[face]) {
+        this.renderer.setCameraView(faceToView[face]);
+      }
+    };
+  }
+
+  handleMoveComplete(move) {
+    sounds.playClick();
+    this.updateNet();
+    this.updateHistoryUI();
+
+    // Timer stats tracking
+    if (this.timerState === 'running') {
+      this.moveCountInSolve++;
+      document.getElementById('stat-moves').textContent = this.moveCountInSolve;
+      const elapsedSec = (performance.now() - this.timerStartTime) / 1000;
+      if (elapsedSec > 0) {
+        const tps = (this.moveCountInSolve / elapsedSec).toFixed(1);
+        document.getElementById('stat-tps').textContent = tps;
+      }
+    }
+
+    // Check if solved
+    if (this.cubeState.isSolved()) {
+      if (this.timerState === 'running') {
+        this.stopTimer();
+      }
+      // Trigger victory celebration if move history is not empty
+      if (this.cubeState.history.length > 0) {
+        this.triggerVictoryCelebration();
+      }
+    }
+  }
+
+  triggerVictoryCelebration() {
+    sounds.playSolvedFanfare();
+    const toast = document.getElementById('solved-toast');
+    toast.classList.add('show');
+    setTimeout(() => toast.classList.remove('show'), 3500);
+
+    // Fire festive confetti
+    confetti({
+      particleCount: 80,
+      spread: 70,
+      origin: { y: 0.6 }
+    });
+  }
+
+  updateNet() {
+    this.netRenderer.render();
+  }
+
+  updateHistoryUI() {
+    const historyList = document.getElementById('history-list');
+    const counter = document.getElementById('history-counter');
+    const history = this.cubeState.history;
+
+    counter.textContent = `${history.length} move${history.length === 1 ? '' : 's'}`;
+
+    if (history.length === 0) {
+      historyList.innerHTML = '<span style="color: var(--text-muted); font-size: 0.75rem; padding: 4px;">Ready to scramble or turn faces</span>';
+      return;
+    }
+
+    historyList.innerHTML = '';
+    // Show last 25 moves
+    const recent = history.slice(-25);
+    recent.forEach((m, idx) => {
+      const span = document.createElement('span');
+      span.className = 'history-move' + (idx === recent.length - 1 ? ' latest' : '');
+      span.textContent = m;
+      historyList.appendChild(span);
+    });
+
+    historyList.scrollTop = historyList.scrollHeight;
+  }
+
+  initUI() {
+    // Notation modifier buttons
+    const modButtons = document.querySelectorAll('.mod-btn');
+    modButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        modButtons.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        this.currentModifier = btn.getAttribute('data-mod');
+      });
+    });
+
+    // Move notation buttons (U, D, L, R, F, B, M, E, S)
+    const moveButtons = document.querySelectorAll('.move-btn');
+    moveButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const base = btn.getAttribute('data-base');
+        const move = base + this.currentModifier;
+        this.renderer.queueMove(move);
+      });
+    });
+
+    // Camera view buttons
+    const camButtons = document.querySelectorAll('.cam-btn');
+    camButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const view = btn.getAttribute('data-view');
+        this.renderer.setCameraView(view);
+      });
+    });
+
+    // Speed slider
+    const speedSlider = document.getElementById('speed-slider');
+    speedSlider.addEventListener('input', (e) => {
+      const duration = parseInt(e.target.value, 10);
+      this.renderer.setAnimationDuration(duration);
+    });
+
+    // Scramble button
+    document.getElementById('btn-scramble').addEventListener('click', () => {
+      this.performScramble();
+    });
+
+    // Solve button
+    document.getElementById('btn-solve').addEventListener('click', () => {
+      this.openSolverAssistant();
+    });
+
+    // Reset button
+    document.getElementById('btn-reset').addEventListener('click', () => {
+      this.resetCube();
+    });
+
+    // Undo button
+    document.getElementById('btn-undo').addEventListener('click', () => {
+      const undone = this.cubeState.undoMove();
+      if (undone) {
+        this.renderer.syncMeshPositions();
+        this.updateNet();
+        this.updateHistoryUI();
+        sounds.playClick();
+      }
+    });
+
+    // Clear history
+    document.getElementById('btn-clear-history').addEventListener('click', () => {
+      this.cubeState.history = [];
+      this.updateHistoryUI();
+    });
+
+    // Sound toggle
+    const soundBtn = document.getElementById('btn-sound');
+    soundBtn.addEventListener('click', () => {
+      const muted = sounds.toggleMute();
+      document.getElementById('sound-icon-on').style.display = muted ? 'none' : 'block';
+      document.getElementById('sound-icon-off').style.display = muted ? 'block' : 'none';
+    });
+
+    // Theme toggle
+    const themeBtn = document.getElementById('btn-theme-toggle');
+    const themes = ['classic', 'neon', 'pastel'];
+    themeBtn.addEventListener('click', () => {
+      const nextIdx = (themes.indexOf(this.currentTheme) + 1) % themes.length;
+      this.currentTheme = themes[nextIdx];
+      this.renderer.setTheme(this.currentTheme);
+      this.updateNet();
+    });
+
+    // Keyboard shortcuts modal
+    const shortcutsBtn = document.getElementById('btn-shortcuts');
+    const shortcutsModal = document.getElementById('shortcuts-modal');
+    const closeModalBtn = document.getElementById('btn-close-modal');
+
+    shortcutsBtn.addEventListener('click', () => shortcutsModal.classList.add('open'));
+    closeModalBtn.addEventListener('click', () => shortcutsModal.classList.remove('open'));
+    shortcutsModal.addEventListener('click', (e) => {
+      if (e.target === shortcutsModal) shortcutsModal.classList.remove('open');
+    });
+
+    // Timer widget click
+    const timerWidget = document.getElementById('timer-widget');
+    timerWidget.addEventListener('click', () => {
+      this.toggleTimer();
+    });
+
+    // Solver Card Controls
+    document.getElementById('btn-solver-next').addEventListener('click', () => {
+      this.executeNextSolutionStep();
+    });
+
+    document.getElementById('btn-solver-prev').addEventListener('click', () => {
+      // Prev step
+      if (this.solutionIndex > 0) {
+        const undone = this.cubeState.undoMove();
+        if (undone) {
+          this.solutionIndex--;
+          this.renderer.syncMeshPositions();
+          this.updateNet();
+          this.updateHistoryUI();
+          this.updateSolverUI();
+        }
+      }
+    });
+
+    document.getElementById('btn-solver-play').addEventListener('click', () => {
+      this.toggleAutoSolve();
+    });
+
+    document.getElementById('btn-solver-close').addEventListener('click', () => {
+      this.closeSolverAssistant();
+    });
+  }
+
+  performScramble() {
+    this.closeSolverAssistant();
+    const scrambleMoves = generateScramble(21);
+    sounds.playWhoosh();
+
+    // Fast animation for scramble
+    const prevDuration = this.renderer.animationDuration;
+    this.renderer.setAnimationDuration(60);
+
+    scrambleMoves.forEach((m, idx) => {
+      this.renderer.queueMove(m, () => {
+        if (idx === scrambleMoves.length - 1) {
+          // Restore user's selected speed duration
+          this.renderer.setAnimationDuration(prevDuration);
+        }
+      });
+    });
+  }
+
+  resetCube() {
+    this.closeSolverAssistant();
+    this.renderer.reset();
+    this.updateNet();
+    this.updateHistoryUI();
+    this.resetTimer();
+  }
+
+  openSolverAssistant() {
+    if (this.cubeState.isSolved()) {
+      alert('Cube is already solved!');
+      return;
+    }
+
+    this.solutionMoves = getSolutionMoves(this.cubeState);
+    if (this.solutionMoves.length === 0) {
+      alert('Cube is already solved!');
+      return;
+    }
+
+    this.solutionIndex = 0;
+    this.solutionSteps = groupSolutionSteps(this.solutionMoves);
+
+    const solverCard = document.getElementById('solver-card');
+    solverCard.classList.add('active');
+    this.updateSolverUI();
+  }
+
+  closeSolverAssistant() {
+    if (this.isAutoSolving) {
+      this.toggleAutoSolve();
+    }
+    const solverCard = document.getElementById('solver-card');
+    solverCard.classList.remove('active');
+  }
+
+  updateSolverUI() {
+    const currentMoveEl = document.getElementById('solver-current-move');
+    const stepCountEl = document.getElementById('solver-step-count');
+    const progressEl = document.getElementById('solver-progress');
+    const phaseEl = document.getElementById('solver-phase-text');
+
+    const total = this.solutionMoves.length;
+    stepCountEl.textContent = `${this.solutionIndex} / ${total}`;
+
+    const pct = total > 0 ? (this.solutionIndex / total) * 100 : 0;
+    progressEl.style.width = `${pct}%`;
+
+    if (this.solutionIndex < total) {
+      currentMoveEl.textContent = `Turn: ${this.solutionMoves[this.solutionIndex]}`;
+      // Determine phase
+      let accum = 0;
+      for (const group of this.solutionSteps) {
+        accum += group.moves.length;
+        if (this.solutionIndex < accum) {
+          phaseEl.textContent = group.name;
+          break;
+        }
+      }
+    } else {
+      currentMoveEl.textContent = 'Solved!';
+      phaseEl.textContent = 'Complete';
+      if (this.isAutoSolving) {
+        this.toggleAutoSolve();
+      }
+    }
+  }
+
+  executeNextSolutionStep() {
+    if (this.solutionIndex >= this.solutionMoves.length) return;
+
+    const move = this.solutionMoves[this.solutionIndex];
+    this.renderer.queueMove(move, () => {
+      this.solutionIndex++;
+      this.updateSolverUI();
+    });
+  }
+
+  toggleAutoSolve() {
+    const playBtn = document.getElementById('btn-solver-play');
+    if (this.isAutoSolving) {
+      clearInterval(this.autoSolveInterval);
+      this.isAutoSolving = false;
+      playBtn.textContent = '▶ Play';
+    } else {
+      if (this.solutionIndex >= this.solutionMoves.length) {
+        this.openSolverAssistant();
+      }
+      this.isAutoSolving = true;
+      playBtn.textContent = '⏸ Pause';
+      const delay = Math.max(this.renderer.animationDuration + 90, 260);
+
+      this.autoSolveInterval = setInterval(() => {
+        if (this.solutionIndex >= this.solutionMoves.length) {
+          this.toggleAutoSolve();
+          return;
+        }
+        this.executeNextSolutionStep();
+      }, delay);
+    }
+  }
+
+  // Speedcubing Timer Logic
+  toggleTimer() {
+    if (this.timerState === 'idle') {
+      this.startInspection();
+    } else if (this.timerState === 'inspecting') {
+      this.startTimer();
+    } else if (this.timerState === 'running') {
+      this.stopTimer();
+    }
+  }
+
+  startInspection() {
+    this.timerState = 'inspecting';
+    this.inspectionCountdown = 15;
+    const display = document.getElementById('timer-display');
+    display.className = 'timer-display inspecting';
+    display.textContent = `15s`;
+
+    clearInterval(this.inspectionInterval);
+    this.inspectionInterval = setInterval(() => {
+      this.inspectionCountdown--;
+      if (this.inspectionCountdown <= 0) {
+        clearInterval(this.inspectionInterval);
+        this.startTimer();
+      } else {
+        display.textContent = `${this.inspectionCountdown}s`;
+      }
+    }, 1000);
+  }
+
+  startTimer() {
+    clearInterval(this.inspectionInterval);
+    this.timerState = 'running';
+    this.timerStartTime = performance.now();
+    this.moveCountInSolve = 0;
+
+    const display = document.getElementById('timer-display');
+    display.className = 'timer-display running';
+
+    document.getElementById('stat-moves').textContent = '0';
+    document.getElementById('stat-tps').textContent = '0.0';
+
+    clearInterval(this.timerInterval);
+    this.timerInterval = setInterval(() => {
+      const elapsed = performance.now() - this.timerStartTime;
+      display.textContent = this.formatTime(elapsed);
+    }, 16);
+  }
+
+  stopTimer() {
+    clearInterval(this.timerInterval);
+    clearInterval(this.inspectionInterval);
+    this.timerState = 'idle';
+
+    const display = document.getElementById('timer-display');
+    display.className = 'timer-display ready';
+  }
+
+  resetTimer() {
+    this.stopTimer();
+    document.getElementById('timer-display').textContent = '00:00.00';
+    document.getElementById('stat-moves').textContent = '0';
+    document.getElementById('stat-tps').textContent = '0.0';
+  }
+
+  formatTime(ms) {
+    const totalSeconds = Math.floor(ms / 1000);
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds % 60;
+    const centiseconds = Math.floor((ms % 1000) / 10);
+
+    const m = String(minutes).padStart(2, '0');
+    const s = String(seconds).padStart(2, '0');
+    const c = String(centiseconds).padStart(2, '0');
+
+    return `${m}:${s}.${c}`;
+  }
+
+  initKeyBindings() {
+    window.addEventListener('keydown', (e) => {
+      // Don't intercept if an input is focused or modal open
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+
+      // Escape closes modal / solver
+      if (e.key === 'Escape') {
+        document.getElementById('shortcuts-modal').classList.remove('open');
+        this.closeSolverAssistant();
+        return;
+      }
+
+      // Spacebar starts/stops timer
+      if (e.code === 'Space') {
+        e.preventDefault();
+        this.toggleTimer();
+        return;
+      }
+
+      // Undo: Ctrl+Z or Cmd+Z
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        const undone = this.cubeState.undoMove();
+        if (undone) {
+          this.renderer.syncMeshPositions();
+          this.updateNet();
+          this.updateHistoryUI();
+          sounds.playClick();
+        }
+        return;
+      }
+
+      // Camera views (Number keys 1-7)
+      const numberToView = {
+        '1': 'front',
+        '2': 'top',
+        '3': 'right',
+        '4': 'left',
+        '5': 'bottom',
+        '6': 'back',
+        '7': 'isometric'
+      };
+      if (numberToView[e.key]) {
+        this.renderer.setCameraView(numberToView[e.key]);
+        return;
+      }
+
+      // Singmaster Face Turns
+      const key = e.key.toUpperCase();
+      const isShift = e.shiftKey;
+      const validFaces = ['U', 'D', 'L', 'R', 'F', 'B', 'M', 'E', 'S'];
+
+      if (validFaces.includes(key)) {
+        const move = isShift ? key + "'" : key;
+        this.renderer.queueMove(move);
+        return;
+      }
+
+      // Cube rotations X, Y, Z
+      if (['X', 'Y', 'Z'].includes(key)) {
+        const move = isShift ? key.toLowerCase() + "'" : key.toLowerCase();
+        this.renderer.queueMove(move);
+        return;
+      }
+    });
+  }
+}
+
+// Bootstrap application on DOM ready
+window.addEventListener('DOMContentLoaded', () => {
+  window.rubiksApp = new RubiksApp();
+});

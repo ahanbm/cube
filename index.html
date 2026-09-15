@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rubik's 3D - Interactive Cube Visualizer & Simulator</title>
+  <meta name="description" content="A state-of-the-art 3D Rubik's Cube simulator and visualizer with direct face dragging, camera presets, speedcubing timer, 2D unfolded net, and step-by-step solver." />
+  <link rel="stylesheet" href="./src/styles/main.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- 3D WebGL Canvas Layer -->
+    <div id="canvas-container" title="Click and drag background to rotate camera. Click and drag cube faces directly to rotate layers."></div>
+
+    <!-- Top Navigation & Timer Header -->
+    <header class="header">
+      <div class="brand">
+        <div class="brand-icon">
+          <svg viewBox="0 0 24 24">
+            <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+            <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+            <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+            <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">RUBIK'S LAB 3D</h1>
+        </div>
+        <span class="brand-badge">Simulator</span>
+      </div>
+
+      <!-- Speedcubing Timer Widget -->
+      <div class="timer-widget" id="timer-widget" title="Press SPACE or click to start/stop timer (15s WCA inspection)">
+        <div class="timer-display" id="timer-display">00:00.00</div>
+        <div class="timer-meta">
+          <div class="timer-stat">MOVES: <span id="stat-moves">0</span></div>
+          <div class="timer-stat">TPS: <span id="stat-tps">0.0</span></div>
+        </div>
+      </div>
+
+      <!-- Header Action Controls -->
+      <div class="header-actions">
+        <button class="icon-btn" id="btn-sound" title="Toggle Sound Effects" aria-label="Toggle Sound">
+          <svg id="sound-icon-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+          </svg>
+          <svg id="sound-icon-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display: none;">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <line x1="23" y1="9" x2="17" y2="15"></line>
+            <line x1="17" y1="9" x2="23" y2="15"></line>
+          </svg>
+        </button>
+
+        <button class="icon-btn" id="btn-theme-toggle" title="Cycle Color Theme (Classic, Neon, Pastel)" aria-label="Change Theme">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="5"></circle>
+            <line x1="12" y1="1" x2="12" y2="3"></line>
+            <line x1="12" y1="21" x2="12" y2="23"></line>
+            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+            <line x1="1" y1="12" x2="3" y2="12"></line>
+            <line x1="21" y1="12" x2="23" y2="12"></line>
+            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+          </svg>
+        </button>
+
+        <button class="icon-btn" id="btn-shortcuts" title="Keyboard Shortcuts" aria-label="Shortcuts">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+            <path d="M6 8h.001M10 8h.001M14 8h.001M18 8h.001M8 12h.001M12 12h.001M16 12h.001M18 16H6"></path>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Floating Left Panel: Camera & 2D Net -->
+    <aside class="side-panel-left">
+      <!-- Camera Perspectives Card -->
+      <div class="glass-card">
+        <div class="card-title">
+          <span>Camera Angles</span>
+        </div>
+        <div class="camera-views-grid">
+          <button class="cam-btn" data-view="front" id="cam-front">Front</button>
+          <button class="cam-btn" data-view="top" id="cam-top">Top</button>
+          <button class="cam-btn" data-view="right" id="cam-right">Right</button>
+          <button class="cam-btn" data-view="left" id="cam-left">Left</button>
+          <button class="cam-btn" data-view="bottom" id="cam-bottom">Bottom</button>
+          <button class="cam-btn" data-view="back" id="cam-back">Back</button>
+          <button class="cam-btn iso" data-view="isometric" id="cam-iso">Isometric 3D</button>
+        </div>
+      </div>
+
+      <!-- 2D Unfolded Net Card -->
+      <div class="glass-card">
+        <div class="card-title">
+          <span>2D Net View</span>
+          <span style="font-size: 0.65rem; color: var(--accent-cyan);">Sync</span>
+        </div>
+        <canvas id="net-canvas" width="340" height="250" title="Click any face to snap 3D camera to it"></canvas>
+      </div>
+    </aside>
+
+    <!-- Floating Right Panel: History & Solver -->
+    <aside class="side-panel-right">
+      <!-- Solver Assistant Card -->
+      <div class="glass-card solver-card" id="solver-card">
+        <div class="card-title">
+          <span>Solution Assistant</span>
+          <span class="solver-phase" id="solver-phase-text">Ready</span>
+        </div>
+        <div class="solver-step-box">
+          <span id="solver-current-move" style="font-size: 1.1rem; font-weight: 700; color: var(--accent-cyan);">Ready</span>
+          <span id="solver-step-count" style="font-size: 0.72rem; color: var(--text-muted);">0 / 0</span>
+        </div>
+        <div class="progress-bar-container">
+          <div class="progress-bar" id="solver-progress"></div>
+        </div>
+        <div class="solver-controls">
+          <button class="small-btn" id="btn-solver-prev">◀ Prev</button>
+          <button class="small-btn" id="btn-solver-play" style="color: var(--accent-cyan); font-weight: 700;">▶ Play</button>
+          <button class="small-btn" id="btn-solver-next">Next ▶</button>
+          <button class="small-btn" id="btn-solver-close">✕</button>
+        </div>
+      </div>
+
+      <!-- Move History Card -->
+      <div class="glass-card history-container">
+        <div class="card-title">
+          <span>Move History</span>
+          <span id="history-counter" style="font-size: 0.7rem; color: var(--text-muted);">0 moves</span>
+        </div>
+        <div class="history-list" id="history-list">
+          <span style="color: var(--text-muted); font-size: 0.75rem; padding: 4px;">Ready to scramble or turn faces</span>
+        </div>
+        <div class="history-actions">
+          <button class="small-btn" id="btn-undo" title="Undo last move (Ctrl+Z)">⟲ Undo</button>
+          <button class="small-btn" id="btn-clear-history" title="Clear move history">Clear</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Center Interaction Hint -->
+    <div class="hint-badge" id="hint-badge">
+      Drag directly on cube faces to rotate slices • Drag background to orbit camera
+    </div>
+
+    <!-- Floating Bottom Controls Deck -->
+    <main class="bottom-deck">
+      <!-- Quick Action Buttons -->
+      <div class="quick-actions-bar">
+        <button class="action-btn btn-scramble" id="btn-scramble" title="Generate random WCA scramble">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <polyline points="16 3 21 3 21 8"></polyline>
+            <line x1="4" y1="20" x2="21" y2="3"></line>
+            <polyline points="21 16 21 21 16 21"></polyline>
+            <line x1="15" y1="15" x2="21" y2="21"></line>
+            <line x1="4" y1="4" x2="9" y2="9"></line>
+          </svg>
+          Scramble
+        </button>
+
+        <button class="action-btn btn-solve" id="btn-solve" title="Calculate and animate step-by-step solution">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <polygon points="5 3 19 12 5 21 5 3"></polygon>
+          </svg>
+          Solve
+        </button>
+
+        <button class="action-btn btn-reset" id="btn-reset" title="Reset cube to solved state">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+            <path d="M3 3v5h5"></path>
+          </svg>
+          Reset
+        </button>
+      </div>
+
+      <!-- Singmaster Notation Deck -->
+      <div class="notation-deck">
+        <!-- Modifier Toggle -->
+        <div class="modifier-toggle" id="modifier-toggle" title="Select modifier: Clockwise, Counter-clockwise (') or Double (2)">
+          <button class="mod-btn active" data-mod="" id="mod-normal">Norm</button>
+          <button class="mod-btn" data-mod="'" id="mod-prime">' (Inv)</button>
+          <button class="mod-btn" data-mod="2" id="mod-double">2 (180°)</button>
+        </div>
+
+        <div class="notation-divider"></div>
+
+        <!-- 6 Main Faces -->
+        <div class="notation-group">
+          <button class="move-btn" data-base="U" id="btn-move-u" title="Up face">U</button>
+          <button class="move-btn" data-base="D" id="btn-move-d" title="Down face">D</button>
+          <button class="move-btn" data-base="L" id="btn-move-l" title="Left face">L</button>
+          <button class="move-btn" data-base="R" id="btn-move-r" title="Right face">R</button>
+          <button class="move-btn" data-base="F" id="btn-move-f" title="Front face">F</button>
+          <button class="move-btn" data-base="B" id="btn-move-b" title="Back face">B</button>
+        </div>
+
+        <div class="notation-divider"></div>
+
+        <!-- Slices & Whole Cube Rotations -->
+        <div class="notation-group">
+          <button class="move-btn" data-base="M" id="btn-move-m" title="Middle slice">M</button>
+          <button class="move-btn" data-base="E" id="btn-move-e" title="Equator slice">E</button>
+          <button class="move-btn" data-base="S" id="btn-move-s" title="Standing slice">S</button>
+        </div>
+
+        <div class="notation-divider"></div>
+
+        <!-- Animation Speed Slider -->
+        <div class="speed-control" title="Adjust rotation animation speed">
+          <span>Speed</span>
+          <input type="range" id="speed-slider" min="10" max="450" value="220" step="10" />
+        </div>
+      </div>
+    </main>
+
+    <!-- Solved Celebration Toast -->
+    <div class="solved-toast" id="solved-toast">
+      🎉 Cube Solved!
+    </div>
+
+    <!-- Keyboard Shortcuts Modal -->
+    <div class="modal-overlay" id="shortcuts-modal">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3>Keyboard Shortcuts</h3>
+          <button class="modal-close" id="btn-close-modal">✕</button>
+        </div>
+        <table class="shortcuts-table">
+          <tbody>
+            <tr><td><span class="kbd-badge">U / D / L / R / F / B</span></td><td>Turn corresponding face clockwise</td></tr>
+            <tr><td><span class="kbd-badge">Shift + [U/D/L/R/F/B]</span></td><td>Turn face counter-clockwise (')</td></tr>
+            <tr><td><span class="kbd-badge">M / E / S</span></td><td>Turn slice layers</td></tr>
+            <tr><td><span class="kbd-badge">X / Y / Z</span></td><td>Rotate entire cube</td></tr>
+            <tr><td><span class="kbd-badge">Space</span></td><td>Start / Stop speedcubing timer</td></tr>
+            <tr><td><span class="kbd-badge">Ctrl + Z / Cmd + Z</span></td><td>Undo last move</td></tr>
+            <tr><td><span class="kbd-badge">S</span></td><td>Generate random scramble (when not typing)</td></tr>
+            <tr><td><span class="kbd-badge">R</span></td><td>Reset cube to solved state</td></tr>
+            <tr><td><span class="kbd-badge">1 - 6</span></td><td>Snap camera to Front, Top, Right, Left, Bottom, Back</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Entry Script -->
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
