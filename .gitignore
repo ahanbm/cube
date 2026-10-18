@@ -10,3 +10,4 @@ __pycache__/
 cube_rl/data/
 *.pt
 *.pth
+runs/
