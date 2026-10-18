@@ -5,7 +5,13 @@ import { Net2DRenderer } from './graphics/net2dRenderer.js';
 import { generateScramble } from './engine/scrambler.js';
 import { getSolutionMoves, groupSolutionSteps } from './engine/solver.js';
 import { sounds } from './audio/soundEffects.js';
-import { COLOR_THEMES } from './engine/constants.js';
+import { COLOR_THEMES, MOVE_DEFS } from './engine/constants.js';
+
+// Typographic primes are what you get when copying algorithms from most websites.
+export function parseMoveList(text) {
+  const moves = text.replace(/[’′‘`]/g, "'").trim().split(/\s+/).filter(Boolean);
+  return { moves, invalid: moves.filter((m) => !MOVE_DEFS[m]) };
+}
 
 class RubiksApp {
   constructor() {
@@ -31,6 +37,39 @@ class RubiksApp {
     this.initUI();
     this.initKeyBindings();
     this.updateNet();
+    this.applyMovesFromUrl();
+  }
+
+  // ?moves=R+U2+F' opens the cube already in that state, so a scramble printed by
+  // the Python engine can be checked against this one by eye or via getFacelets().
+  applyMovesFromUrl() {
+    const raw = new URLSearchParams(window.location.search).get('moves');
+    if (!raw) return;
+    const { moves, invalid } = parseMoveList(raw);
+    if (invalid.length) {
+      this.showMoveInputError(invalid);
+      return;
+    }
+    moves.forEach((m) => this.cubeState.applyMove(m));
+    this.renderer.syncMeshPositions();
+    this.updateNet();
+    this.updateHistoryUI();
+  }
+
+  showMoveInputError(invalid) {
+    document.getElementById('move-input-error').textContent = invalid.length
+      ? `Not a 3×3 move: ${invalid.join(', ')}`
+      : '';
+  }
+
+  playMoves(moves, duration = 60) {
+    const prevDuration = this.renderer.animationDuration;
+    this.renderer.setAnimationDuration(duration);
+    moves.forEach((m, idx) => {
+      this.renderer.queueMove(m, () => {
+        if (idx === moves.length - 1) this.renderer.setAnimationDuration(prevDuration);
+      });
+    });
   }
 
   initRenderers() {
@@ -205,6 +244,18 @@ class RubiksApp {
       this.updateHistoryUI();
     });
 
+    // Play a pasted move list
+    const moveInput = document.getElementById('move-input');
+    document.getElementById('move-input-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const { moves, invalid } = parseMoveList(moveInput.value);
+      this.showMoveInputError(invalid);
+      if (invalid.length || moves.length === 0) return;
+      this.closeSolverAssistant();
+      this.playMoves(moves);
+      moveInput.value = '';
+    });
+
     // Sound toggle
     const soundBtn = document.getElementById('btn-sound');
     soundBtn.addEventListener('click', () => {
@@ -270,21 +321,8 @@ class RubiksApp {
 
   performScramble() {
     this.closeSolverAssistant();
-    const scrambleMoves = generateScramble(21);
     sounds.playWhoosh();
-
-    // Fast animation for scramble
-    const prevDuration = this.renderer.animationDuration;
-    this.renderer.setAnimationDuration(60);
-
-    scrambleMoves.forEach((m, idx) => {
-      this.renderer.queueMove(m, () => {
-        if (idx === scrambleMoves.length - 1) {
-          // Restore user's selected speed duration
-          this.renderer.setAnimationDuration(prevDuration);
-        }
-      });
-    });
+    this.playMoves(generateScramble(21));
   }
 
   resetCube() {
