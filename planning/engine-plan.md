@@ -12,12 +12,14 @@ the CayleyPy open item, which is marked as revised.
   round-trip, verified byte-for-byte. The proposal's Task 2 training-loop skeleton is built on
   top of it, with two 6,000-iteration 2×2 runs (~35 min each on MPS). Session 4's exact table
   is built (histograms match the published HTM and QTM counts exactly). Scored against it,
-  greedy descent solves 10.2% (DeepCubeA's absolute target-update rule) and 19.2% (relative
-  rule) of uniformly random 2×2 positions. Both networks are near-exact up to ~7 moves from
-  solved and flat beyond it. **Cause: training scrambles were too shallow.** 1–15 random moves
-  averaged only 4.6 moves from solved, with 6.5% at 9+ (68% of random positions are). The
-  82.4% / 86.2% first reported for these runs were measured on that same easy mix and should
-  not be quoted. Session 3 has not started.
+  greedy descent solves 10.2% (DeepCubeA's absolute target-update rule), 19.2% (relative rule)
+  and 19.1% (relative rule + 30-move scrambles) of uniformly random 2×2 positions. All three
+  networks are near-exact up to ~6–7 moves from solved and flat beyond, topping out at ~7.5
+  where the true range is 8–11. The 82.4% / 86.2% first reported were measured on the training
+  scramble mix (1–15 moves, averaging only 4.6 from solved) and should not be quoted.
+  **The ceiling's cause is open.** Deeper scrambles put hard positions into training but did
+  not lift it, so it is not the scramble depth; the candidates are DAVI's value propagation
+  and network capacity. Session 3 has not started.
 - **Decision: the goal test is "every face one colour",** not equality with the canonical
   solved state. On a 2×2, and on a 4×4 with wide moves, `U D'` / `Uw Dw'` are whole-cube
   rotations, so canonical equality would call a solved cube unsolved and give DAVI wrong
