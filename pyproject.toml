@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cube-rl"
+version = "0.1.0"
+description = "N-agnostic cube engine and staged DeepCubeA experiments (CS 4701)"
+requires-python = ">=3.11"
+dependencies = ["numpy>=1.26"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+# Not needed until Session 2. 2.6+ is the first series with Python 3.13 wheels
+# and a working MPS backend.
+ml = ["torch>=2.6"]
+
+[tool.setuptools.packages.find]
+include = ["cube_rl*"]
+
+[tool.pytest.ini_options]
+testpaths = ["cube_rl/tests"]

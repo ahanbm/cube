@@ -1,0 +1,3385 @@
+{
+  "source": "src/engine/cubeState.js getFacelets()",
+  "n": 3,
+  "faceOrder": [
+    "U",
+    "D",
+    "L",
+    "R",
+    "F",
+    "B"
+  ],
+  "note": "facelets are face letters; map U,D,L,R,F,B -> colour ids 0..5",
+  "cases": [
+    {
+      "scramble": [],
+      "facelets": "UUUUUUUUUDDDDDDDDDLLLLLLLLLRRRRRRRRRFFFFFFFFFBBBBBBBBB"
+    },
+    {
+      "scramble": [
+        "U"
+      ],
+      "facelets": "UUUUUUUUUDDDDDDDDDFFFLLLLLLBBBRRRRRRRRRFFFFFFLLLBBBBBB"
+    },
+    {
+      "scramble": [
+        "U'"
+      ],
+      "facelets": "UUUUUUUUUDDDDDDDDDBBBLLLLLLFFFRRRRRRLLLFFFFFFRRRBBBBBB"
+    },
+    {
+      "scramble": [
+        "U2"
+      ],
+      "facelets": "UUUUUUUUUDDDDDDDDDRRRLLLLLLLLLRRRRRRBBBFFFFFFFFFBBBBBB"
+    },
+    {
+      "scramble": [
+        "D"
+      ],
+      "facelets": "UUUUUUUUUDDDDDDDDDLLLLLLBBBRRRRRRFFFFFFFFFLLLBBBBBBRRR"
+    },
+    {
+      "scramble": [
+        "D'"
+      ],
+      "facelets": "UUUUUUUUUDDDDDDDDDLLLLLLFFFRRRRRRBBBFFFFFFRRRBBBBBBLLL"
+    },
+    {
+      "scramble": [
+        "D2"
+      ],
+      "facelets": "UUUUUUUUUDDDDDDDDDLLLLLLRRRRRRRRRLLLFFFFFFBBBBBBBBBFFF"
+    },
+    {
+      "scramble": [
+        "L"
+      ],
+      "facelets": "BUUBUUBUUFDDFDDFDDLLLLLLLLLRRRRRRRRRUFFUFFUFFBBDBBDBBD"
+    },
+    {
+      "scramble": [
+        "L'"
+      ],
+      "facelets": "FUUFUUFUUBDDBDDBDDLLLLLLLLLRRRRRRRRRDFFDFFDFFBBUBBUBBU"
+    },
+    {
+      "scramble": [
+        "L2"
+      ],
+      "facelets": "DUUDUUDUUUDDUDDUDDLLLLLLLLLRRRRRRRRRBFFBFFBFFBBFBBFBBF"
+    },
+    {
+      "scramble": [
+        "R"
+      ],
+      "facelets": "UUFUUFUUFDDBDDBDDBLLLLLLLLLRRRRRRRRRFFDFFDFFDUBBUBBUBB"
+    },
+    {
+      "scramble": [
+        "R'"
+      ],
+      "facelets": "UUBUUBUUBDDFDDFDDFLLLLLLLLLRRRRRRRRRFFUFFUFFUDBBDBBDBB"
+    },
+    {
+      "scramble": [
+        "R2"
+      ],
+      "facelets": "UUDUUDUUDDDUDDUDDULLLLLLLLLRRRRRRRRRFFBFFBFFBFBBFBBFBB"
+    },
+    {
+      "scramble": [
+        "F"
+      ],
+      "facelets": "UUUUUULLLRRRDDDDDDLLDLLDLLDURRURRURRFFFFFFFFFBBBBBBBBB"
+    },
+    {
+      "scramble": [
+        "F'"
+      ],
+      "facelets": "UUUUUURRRLLLDDDDDDLLULLULLUDRRDRRDRRFFFFFFFFFBBBBBBBBB"
+    },
+    {
+      "scramble": [
+        "F2"
+      ],
+      "facelets": "UUUUUUDDDUUUDDDDDDLLRLLRLLRLRRLRRLRRFFFFFFFFFBBBBBBBBB"
+    },
+    {
+      "scramble": [
+        "B"
+      ],
+      "facelets": "RRRUUUUUUDDDDDDLLLULLULLULLRRDRRDRRDFFFFFFFFFBBBBBBBBB"
+    },
+    {
+      "scramble": [
+        "B'"
+      ],
+      "facelets": "LLLUUUUUUDDDDDDRRRDLLDLLDLLRRURRURRUFFFFFFFFFBBBBBBBBB"
+    },
+    {
+      "scramble": [
+        "B2"
+      ],
+      "facelets": "DDDUUUUUUDDDDDDUUURLLRLLRLLRRLRRLRRLFFFFFFFFFBBBBBBBBB"
+    },
+    {
+      "scramble": [
+        "F",
+        "U2"
+      ],
+      "facelets": "LLLUUUUUURRRDDDDDDURRLLDLLDLLDURRURRBBBFFFFFFFFFBBBBBB"
+    },
+    {
+      "scramble": [
+        "U'",
+        "L2",
+        "B2"
+      ],
+      "facelets": "DDUDUUDUUUDDUDDUUDRLLRLLFBBFFBRRLRRLBLLBFFRFFLBBFBBFRR"
+    },
+    {
+      "scramble": [
+        "L",
+        "L'",
+        "F2",
+        "B"
+      ],
+      "facelets": "RRRUUUDDDUUUDDDLLLULRULRULRLRDLRDLRDFFFFFFFFFBBBBBBBBB"
+    },
+    {
+      "scramble": [
+        "B'",
+        "F",
+        "D2",
+        "D2",
+        "R'"
+      ],
+      "facelets": "LLBUUBLLBRRFDDFRRFDLDDLDDLDUUURRRUUUFFLFFUFFLRBBDBBRBB"
+    },
+    {
+      "scramble": [
+        "B'",
+        "F",
+        "U2",
+        "L2",
+        "B",
+        "B'"
+      ],
+      "facelets": "RLLDUURLLLRRUDDLRRDLDDLDURUDLDURUURUBBBBFFFFFFFFBBFBBB"
+    },
+    {
+      "scramble": [
+        "R2",
+        "F2",
+        "R",
+        "U",
+        "F",
+        "B2",
+        "B'"
+      ],
+      "facelets": "BRRDUURRURRDDDFBLLUFDULUULFFBFFRDFRDBBLFFLUULDDLBBLBBR"
+    },
+    {
+      "scramble": [
+        "U",
+        "R'",
+        "B",
+        "R",
+        "U2",
+        "U2",
+        "F'",
+        "R"
+      ],
+      "facelets": "RRLUUFBRFFLRDDBFLLBFUULUULUDDBDRBFRBRFLRFBRFDDDDUBLUBL"
+    },
+    {
+      "scramble": [
+        "F",
+        "D",
+        "B2",
+        "D'",
+        "D'",
+        "U'",
+        "U'",
+        "U2",
+        "L"
+      ],
+      "facelets": "DDDBUUULLFUUFDDBDDFRFFLLLDDURBURLRBBRFFUFFLBBRRRBBRLLU"
+    },
+    {
+      "scramble": [
+        "D'",
+        "L'",
+        "R",
+        "R'",
+        "D'",
+        "L'",
+        "R",
+        "F",
+        "R2",
+        "D'"
+      ],
+      "facelets": "DULDUBDRBFFRLDBUUUFFFLLDBDURRBRRUDLFLDUBFURRBDBRFBFLLL"
+    },
+    {
+      "scramble": [
+        "R",
+        "F'",
+        "B2",
+        "R'",
+        "D2",
+        "U'",
+        "B",
+        "U",
+        "F2",
+        "L2",
+        "U"
+      ],
+      "facelets": "UFUUUDFRDBRRUDDFRBLBLRLBRLRBBLURLFLDDBLLFFUDDFDBFBFRUU"
+    },
+    {
+      "scramble": [
+        "B",
+        "B2",
+        "R",
+        "D'",
+        "F2",
+        "R2",
+        "D2",
+        "R",
+        "F2",
+        "F'",
+        "L'",
+        "R"
+      ],
+      "facelets": "ULULUUFRDUFUBDRBURBDDLLRDDRLBBLRRLBBRDFFFFFDFLBRUBUDFL"
+    },
+    {
+      "scramble": [
+        "F'",
+        "L2",
+        "B",
+        "R2",
+        "R",
+        "F'",
+        "B2",
+        "U",
+        "B'",
+        "D",
+        "B2",
+        "B",
+        "R"
+      ],
+      "facelets": "DRLRUFDBDUUBUDDBDULURFLRLBBBLFBRFRRRFDLFFLRLDUBFUBDFLU"
+    },
+    {
+      "scramble": [
+        "U",
+        "D'",
+        "R2",
+        "R'",
+        "D",
+        "D'",
+        "D",
+        "R'",
+        "U",
+        "D2",
+        "R2",
+        "D",
+        "B'",
+        "L"
+      ],
+      "facelets": "LLRLUDLUDBDFFDBBRUUUBFLRRLRLLURRUDRLDBFUFDUBRFBFFBDBFD"
+    },
+    {
+      "scramble": [
+        "D'",
+        "B2",
+        "B",
+        "L2",
+        "U'",
+        "R'",
+        "R'",
+        "B'",
+        "F2",
+        "L'",
+        "D'",
+        "D",
+        "B'",
+        "D'",
+        "F'"
+      ],
+      "facelets": "UBFBUDDDUULFDDUDBDFUFRLDLFBLBRURLDRRLLBRFFRURULLFBFBRB"
+    },
+    {
+      "scramble": [
+        "F'",
+        "L",
+        "F",
+        "R'",
+        "R",
+        "D'",
+        "D",
+        "U2",
+        "L2",
+        "L'",
+        "R",
+        "R'",
+        "U",
+        "U'",
+        "L",
+        "F"
+      ],
+      "facelets": "DLUFUBBLURRLUDDUDDLULLLDRRDFLFURRBRRUDLFFBFFDRUFBBFBBB"
+    },
+    {
+      "scramble": [
+        "D",
+        "R",
+        "B'",
+        "D'",
+        "D'",
+        "U2",
+        "U'",
+        "U",
+        "R'",
+        "R",
+        "D2",
+        "R'",
+        "D2",
+        "R",
+        "F'",
+        "U",
+        "D2"
+      ],
+      "facelets": "BFLBUUBUURDRBDDFLURDDDLLDRFFFDRRUDFLLLLBFUULBFRUBBRBFR"
+    },
+    {
+      "scramble": [
+        "U",
+        "R",
+        "D2",
+        "B'",
+        "R'",
+        "L",
+        "L'",
+        "L'",
+        "R2",
+        "D'",
+        "L2",
+        "F'",
+        "B2",
+        "D2",
+        "U2",
+        "D2",
+        "B'",
+        "D2"
+      ],
+      "facelets": "RRLDUDUFDBRBBDFFFLDRBLLURULRBFLRLULFLDBRFUDBRUFFDBBDUU"
+    },
+    {
+      "scramble": [
+        "U2",
+        "R'",
+        "R'",
+        "R",
+        "D2",
+        "R",
+        "R",
+        "U",
+        "R'",
+        "F2",
+        "U'",
+        "R2",
+        "U",
+        "L2",
+        "B",
+        "F'",
+        "F'",
+        "R2",
+        "F'"
+      ],
+      "facelets": "LLBFUDDDLDRLUDUFFUURBULDRBFDBLDRLDLBRFBLFRRBFUFFBBRRUU"
+    },
+    {
+      "scramble": [
+        "B",
+        "U",
+        "L2",
+        "B2",
+        "D2",
+        "L",
+        "U'",
+        "R",
+        "F",
+        "F2",
+        "L'",
+        "B2",
+        "D",
+        "D2",
+        "D2",
+        "R2",
+        "F",
+        "R",
+        "D'",
+        "U'"
+      ],
+      "facelets": "DUBDUUBDBULLBDFRRRFFRRLDULFLBLRRDDLUDBDRFFLUFUFRLBUBBF"
+    },
+    {
+      "scramble": [
+        "U2",
+        "B2",
+        "D'",
+        "L'",
+        "D2",
+        "L2",
+        "U'",
+        "R",
+        "B'",
+        "D",
+        "U2",
+        "U",
+        "L'",
+        "L'",
+        "U",
+        "R2",
+        "R'",
+        "L",
+        "D",
+        "B'",
+        "R2"
+      ],
+      "facelets": "BDFUUFUURDRDBDBDRRURFLLBFLBBLUBRLRRURFDDFULDFLFLDBUBFL"
+    },
+    {
+      "scramble": [
+        "R2",
+        "B'",
+        "R2",
+        "U2",
+        "F",
+        "L'",
+        "B2",
+        "B",
+        "F2",
+        "R2",
+        "L",
+        "D",
+        "F2",
+        "F'",
+        "D'",
+        "F",
+        "F2",
+        "F2",
+        "B",
+        "L'",
+        "D",
+        "U"
+      ],
+      "facelets": "LFLBULBDUUURDDULURFLURLFBBLRDFDRRDBDRRFUFFBRBULDBBFFLD"
+    },
+    {
+      "scramble": [
+        "F2",
+        "U'",
+        "F'",
+        "D'",
+        "L'",
+        "R",
+        "B2",
+        "F'",
+        "R",
+        "R",
+        "L",
+        "L2",
+        "B2",
+        "R2",
+        "B",
+        "F2",
+        "U2",
+        "D",
+        "R",
+        "D'",
+        "F",
+        "R'",
+        "R'"
+      ],
+      "facelets": "LFBFUBRUUDDUDDBLDRUUUULLBFLLRRLRBRLDFLBDFFFBBDRFUBRFRD"
+    },
+    {
+      "scramble": [
+        "F",
+        "F2",
+        "U2",
+        "B2",
+        "F'",
+        "D2",
+        "L'",
+        "B2",
+        "F'",
+        "R'",
+        "B2",
+        "D'",
+        "L",
+        "F2",
+        "R",
+        "L2",
+        "F'",
+        "B2",
+        "D2",
+        "D2",
+        "U",
+        "U2",
+        "D",
+        "U"
+      ],
+      "facelets": "BBRFUBFFBLDUDDDDBRLDURLFBBFUUBLRLFRDLULRFFDLRURDUBUFLR"
+    },
+    {
+      "scramble": [
+        "U2",
+        "F",
+        "F2",
+        "F2",
+        "B'",
+        "U2",
+        "D'",
+        "F2",
+        "B",
+        "L2",
+        "D2",
+        "D",
+        "R2",
+        "D",
+        "B'",
+        "D",
+        "L'",
+        "R2",
+        "U",
+        "L2",
+        "R",
+        "U'",
+        "U",
+        "D2",
+        "D'"
+      ],
+      "facelets": "FFFRUFBLBRDBRDURLFRULFLFBBFLULBRBRLLUBDRFDURDDLDUBDUDU"
+    },
+    {
+      "scramble": [
+        "U'",
+        "L'"
+      ],
+      "facelets": "LUUFUUFUUBDDBDDRDDBLLBLLBLLFFFRRRRRRDLLDFFDFFRRUBBUBBU"
+    },
+    {
+      "scramble": [
+        "R",
+        "U",
+        "F"
+      ],
+      "facelets": "UUUUUULLDRRUDDBDDBFFDLLDLLBFBBFRRFRRFFRFFRDDRLLLUBBUBB"
+    },
+    {
+      "scramble": [
+        "F",
+        "U2",
+        "L'",
+        "L2"
+      ],
+      "facelets": "BLLBUUFUUBRRFDDFDDLLULLRDDRLLDURRURRLBBUFFUFFFFDBBDBBR"
+    },
+    {
+      "scramble": [
+        "L",
+        "L",
+        "U'",
+        "L'",
+        "R2"
+      ],
+      "facelets": "LUDBUDBDDFDUFDURDDFLLBLLBLLRRRRRRFFBULBUFBUFRFRDFBULBU"
+    },
+    {
+      "scramble": [
+        "R2",
+        "L2",
+        "B'",
+        "D",
+        "D'",
+        "B"
+      ],
+      "facelets": "DUDDUDDUDUDUUDUUDULLLLLLLLLRRRRRRRRRBFBBFBBFBFBFFBFFBF"
+    },
+    {
+      "scramble": [
+        "R'",
+        "B2",
+        "F2",
+        "L'",
+        "F",
+        "L'",
+        "L"
+      ],
+      "facelets": "UDDUUBRLRLLLDDFDUURRDLLURRUURLDRLDRLBDBFFFFFFBBFBBUBBF"
+    },
+    {
+      "scramble": [
+        "F2",
+        "U2",
+        "D2",
+        "U'",
+        "U",
+        "B2",
+        "U",
+        "R"
+      ],
+      "facelets": "UULUUFUUBDDFDDBDDRBBBRLRRRRLLFLRFLLFLLDFFDBBDURRUBBUFF"
+    },
+    {
+      "scramble": [
+        "R",
+        "R",
+        "F2",
+        "L",
+        "R2",
+        "D'",
+        "U2",
+        "D",
+        "R"
+      ],
+      "facelets": "UDDUUFUUFBUFBDFBDURRLLLLRRRRRLRRLLLLFBDUFDUFDBFFBBDBBD"
+    },
+    {
+      "scramble": [
+        "B'",
+        "F",
+        "U",
+        "R'",
+        "B'",
+        "R2",
+        "R2",
+        "B'",
+        "B",
+        "U'"
+      ],
+      "facelets": "FBDDUUDLLRRUDDFURUDBBRLDFLDURLBRUBUBRFFFFLFFLBULLBBRDR"
+    },
+    {
+      "scramble": [
+        "L",
+        "B2",
+        "R'",
+        "L'",
+        "F",
+        "F",
+        "F2",
+        "B",
+        "D'",
+        "D2",
+        "R2"
+      ],
+      "facelets": "LRBUUDUUFLBRLDDRFDDLLDLLDBBUFUURRFLLFFRFFBURDRDBUBBFRB"
+    },
+    {
+      "scramble": [
+        "L'",
+        "D",
+        "R'",
+        "U'",
+        "U'",
+        "L",
+        "L2",
+        "B'",
+        "L2",
+        "F",
+        "R",
+        "B2"
+      ],
+      "facelets": "RFLUUBUDURRDDDFBRRDLRLLBDLFFUURRBFUBBRLLFFUULBDFDBFDBL"
+    },
+    {
+      "scramble": [
+        "U'",
+        "L'",
+        "F2",
+        "U'",
+        "R",
+        "D2",
+        "U",
+        "D'",
+        "U2",
+        "L'",
+        "U",
+        "F'",
+        "U'"
+      ],
+      "facelets": "RDLFURBULUBBUDUFBBFRUFLFDBLFDFBRFDLDRRDLFLBDLULUDBURRR"
+    },
+    {
+      "scramble": [
+        "B2",
+        "U'",
+        "U2",
+        "L'",
+        "R",
+        "B'",
+        "F'",
+        "F2",
+        "L",
+        "F'",
+        "U'",
+        "R'",
+        "B",
+        "B"
+      ],
+      "facelets": "RBUFULDBRLLLFDDDFFUUBLLLLDUDUBRRRDRURUFDFUFFFLDBBBBRRB"
+    },
+    {
+      "scramble": [
+        "F",
+        "L'",
+        "U2",
+        "R",
+        "B2",
+        "L'",
+        "L2",
+        "F2",
+        "B'",
+        "U",
+        "F'",
+        "R2",
+        "L'",
+        "D2",
+        "B2"
+      ],
+      "facelets": "FRLUUBRRLDLRLDFUFFLFBULLFBFBRBDRFDLDUUUDFBRUBDDURBBLDR"
+    },
+    {
+      "scramble": [
+        "L'",
+        "L'",
+        "F'",
+        "R",
+        "L2",
+        "F2",
+        "D2",
+        "L2",
+        "F2",
+        "R",
+        "F2",
+        "L2",
+        "L",
+        "F2",
+        "R2",
+        "F"
+      ],
+      "facelets": "BUUDUULLUDDDDDFURDULDRLLRRBRRLDRLRURFFFBFBLFFFBLUBBBFB"
+    },
+    {
+      "scramble": [
+        "L",
+        "U'",
+        "R",
+        "U",
+        "L'",
+        "R",
+        "U'",
+        "R2",
+        "L",
+        "D'",
+        "B2",
+        "B2",
+        "B2",
+        "F",
+        "F'",
+        "R'",
+        "B'"
+      ],
+      "facelets": "FRDBUDBUFDFUDDULBLULLDLBFFRRLFFRFRRDULDUFUBRBLBRLBRBDU"
+    },
+    {
+      "scramble": [
+        "D2",
+        "D'",
+        "F'",
+        "U'",
+        "D2",
+        "F'",
+        "L2",
+        "U2",
+        "D'",
+        "R'",
+        "D'",
+        "D2",
+        "R",
+        "B'",
+        "D",
+        "D",
+        "R'",
+        "B'"
+      ],
+      "facelets": "BRURULFURDRFLDDFBBUFLULLRFBBDLFRUDBRDRDBFDLBRFDLLBFUUU"
+    },
+    {
+      "scramble": [
+        "D2",
+        "D2",
+        "L'",
+        "D2",
+        "L'",
+        "D2",
+        "L",
+        "R",
+        "D'",
+        "F2",
+        "F'",
+        "D'",
+        "U'",
+        "B",
+        "U'",
+        "D",
+        "R2",
+        "B'",
+        "L'"
+      ],
+      "facelets": "LFBRUDFUDBLFRDFUUFFBRULBRDUBBRDRLDLLUBLLFFLURDRDDBRUFB"
+    },
+    {
+      "scramble": [
+        "D",
+        "F'",
+        "L2",
+        "D2",
+        "U2",
+        "R'",
+        "U2",
+        "R",
+        "F2",
+        "D'",
+        "B2",
+        "B2",
+        "B",
+        "R",
+        "U2",
+        "F2",
+        "B2",
+        "R",
+        "L2",
+        "D"
+      ],
+      "facelets": "DULRULRUDUBDDDRDBBLFUFLBBRFFDUDRRLURFLRDFFLLBBFFBBLUUR"
+    },
+    {
+      "scramble": [
+        "B2",
+        "L",
+        "B'",
+        "R2",
+        "R",
+        "U'",
+        "B2",
+        "L2",
+        "L'",
+        "R",
+        "F'",
+        "B'",
+        "D",
+        "F2",
+        "U'",
+        "D2",
+        "R2",
+        "R",
+        "B",
+        "F",
+        "D2"
+      ],
+      "facelets": "DUBLUBLDFUBURDDBLDBFDULBLBRLLRDRRRLFFFUUFRFDBDFLFBRRUU"
+    },
+    {
+      "scramble": [
+        "L2",
+        "D2",
+        "B'",
+        "R'",
+        "L",
+        "F2",
+        "F'",
+        "U",
+        "U",
+        "B",
+        "F2",
+        "D",
+        "R2",
+        "B",
+        "U2",
+        "L",
+        "F",
+        "R",
+        "R2",
+        "L",
+        "R2",
+        "L2"
+      ],
+      "facelets": "FRBLUBUFUFRBRDRLLLUBLLLUBDRLDUDRURFFFLBFFFDBDRURBBUDDD"
+    },
+    {
+      "scramble": [
+        "B2",
+        "L2",
+        "U'",
+        "L",
+        "D",
+        "R2",
+        "U2",
+        "B2",
+        "R'",
+        "F",
+        "U",
+        "L",
+        "F2",
+        "L",
+        "L'",
+        "D2",
+        "U",
+        "B",
+        "B'",
+        "U'",
+        "F'",
+        "R2",
+        "D2"
+      ],
+      "facelets": "DDFFURFDRUUBDDBUULBRLBLLRRFDBRFRDRLBDBFFFULLDUFLLBUURB"
+    },
+    {
+      "scramble": [
+        "R2",
+        "F2",
+        "B2",
+        "L",
+        "F'",
+        "U'",
+        "F2",
+        "D'",
+        "D2",
+        "D2",
+        "F",
+        "U'",
+        "L'",
+        "F'",
+        "L'",
+        "B'",
+        "B",
+        "D'",
+        "R'",
+        "L2",
+        "U2",
+        "D",
+        "L",
+        "L'"
+      ],
+      "facelets": "RLLBURLLDBBFDDUDFUULBLLUBRULFFFRRDBRDFFRFULDRUUBBBDFDR"
+    },
+    {
+      "scramble": [
+        "U",
+        "B",
+        "L2",
+        "R'",
+        "R'",
+        "L2",
+        "R'",
+        "L'",
+        "B'",
+        "L",
+        "U2",
+        "B",
+        "R'",
+        "F'",
+        "D'",
+        "D2",
+        "U2",
+        "F'",
+        "L'",
+        "B",
+        "D",
+        "U2",
+        "L",
+        "L2",
+        "L"
+      ],
+      "facelets": "UDUFUBFDULRDBDFDLDRRLLLLBUBBRLDRDLUFDBRUFLUUBFFFRBBRFR"
+    },
+    {
+      "scramble": [
+        "B",
+        "D2"
+      ],
+      "facelets": "RRRUUUUUULLLDDDDDDULLULLRRDRRDRRDULLFFFFFFBBBBBBBBBFFF"
+    },
+    {
+      "scramble": [
+        "D'",
+        "D2",
+        "D"
+      ],
+      "facelets": "UUUUUUUUUDDDDDDDDDLLLLLLRRRRRRRRRLLLFFFFFFBBBBBBBBBFFF"
+    },
+    {
+      "scramble": [
+        "R",
+        "F2",
+        "B",
+        "R"
+      ],
+      "facelets": "RRFUUFBDFFUBDDBLLUFLRULRULRLLLRRRDDBDFUDFBDFLDUUFBBRBB"
+    },
+    {
+      "scramble": [
+        "U2",
+        "U2",
+        "F",
+        "F'",
+        "D2"
+      ],
+      "facelets": "UUUUUUUUUDDDDDDDDDLLLLLLRRRRRRRRRLLLFFFFFFBBBBBBBBBFFF"
+    },
+    {
+      "scramble": [
+        "R2",
+        "D",
+        "F2",
+        "B",
+        "D2",
+        "B'"
+      ],
+      "facelets": "LUDUUDDDDFLLDDDRUUULFULRDFUBRRLRRUBBLLLBFFRBBFBFFBFRRB"
+    },
+    {
+      "scramble": [
+        "L",
+        "L",
+        "U2",
+        "R'",
+        "L",
+        "D",
+        "F"
+      ],
+      "facelets": "FUBFUBURRULLDDDFFFLLBLLBDBBFRRURRBFDLUULFBRDDDFUDBULRR"
+    },
+    {
+      "scramble": [
+        "B",
+        "F2",
+        "F",
+        "F2",
+        "R2",
+        "F2",
+        "F'",
+        "B'"
+      ],
+      "facelets": "UUUUUDDDDDDDDDUUUULLRLLRLLRLRRLRRLRRFFFFFFBBBBBBBBBFFF"
+    },
+    {
+      "scramble": [
+        "R'",
+        "L'",
+        "D",
+        "F",
+        "U2",
+        "F",
+        "B'",
+        "U2",
+        "L2"
+      ],
+      "facelets": "BBBDUBULDRULFDDFRBRBFRLFLLBFRDURLFFURURRFBDFULLUDBULDD"
+    },
+    {
+      "scramble": [
+        "B",
+        "B2",
+        "B",
+        "R2",
+        "R2",
+        "F",
+        "D2",
+        "F'",
+        "L'",
+        "D2"
+      ],
+      "facelets": "FUUFUUFULRRBDDBRDFLLLLLRDLDDRRDRRLLUDFBDFBFFUBBUBBURFB"
+    },
+    {
+      "scramble": [
+        "U2",
+        "R2",
+        "F'",
+        "D'",
+        "F2",
+        "L",
+        "D",
+        "F2",
+        "L'",
+        "D2",
+        "R'"
+      ],
+      "facelets": "BUDBUFDFFRDURDUFUUUUFLLLRBBRRLRRFLRBLDDDFDDBFBFLLBBRLU"
+    },
+    {
+      "scramble": [
+        "D2",
+        "R'",
+        "F2",
+        "U2",
+        "L'",
+        "U2",
+        "F'",
+        "F'",
+        "L",
+        "B",
+        "B'",
+        "B"
+      ],
+      "facelets": "RLLBUUBUFFDFFDFRLLURLULLDLLRRBRRDRRFUFDUFDUBUDDBFBBDBB"
+    },
+    {
+      "scramble": [
+        "L'",
+        "U",
+        "U2",
+        "D2",
+        "U2",
+        "F'",
+        "B2",
+        "R2",
+        "L'",
+        "R2",
+        "F",
+        "U2",
+        "R2"
+      ],
+      "facelets": "URBUUBDDFDDUBDRDFRRBRFLLLRRDLLLRRLUUFFLDFUBBFUDFFBUBLB"
+    },
+    {
+      "scramble": [
+        "D2",
+        "U2",
+        "B",
+        "F",
+        "D",
+        "R2",
+        "U2",
+        "D2",
+        "B2",
+        "B2",
+        "R'",
+        "L2",
+        "B'",
+        "L2"
+      ],
+      "facelets": "LDURUBFRBBDFUDFLBFBFDULDDLLDURRRLUDURBRRFUDLLBBUFBFRLF"
+    },
+    {
+      "scramble": [
+        "U2",
+        "L2",
+        "D'",
+        "B",
+        "B'",
+        "R",
+        "B2",
+        "L2",
+        "U2",
+        "U",
+        "L",
+        "U2",
+        "B'",
+        "B",
+        "L"
+      ],
+      "facelets": "FDFDUBLFBBDRUDBDUDLLULLBRRDLLRBRLBRLBRDUFDRRUUFUFBUFFF"
+    },
+    {
+      "scramble": [
+        "R'",
+        "D",
+        "F",
+        "R2",
+        "R",
+        "F2",
+        "D'",
+        "F2",
+        "B2",
+        "B2",
+        "F'",
+        "F",
+        "F2",
+        "R2",
+        "L'",
+        "D'"
+      ],
+      "facelets": "LUUBUFDRFRDFFDDRBBURLLLFDUFRRRFRDLBUBUDLFDURDBBFLBULLB"
+    },
+    {
+      "scramble": [
+        "B",
+        "U",
+        "F'",
+        "L2",
+        "L'",
+        "L",
+        "D2",
+        "F2",
+        "D",
+        "U'",
+        "U",
+        "D'",
+        "R2",
+        "D",
+        "L",
+        "D'",
+        "L"
+      ],
+      "facelets": "RULLUULLUFRRDDRFFDBFBRLUDLUFFUDRUBBLDBLRFBRFUBLDBBDFDR"
+    },
+    {
+      "scramble": [
+        "U",
+        "D'",
+        "R'",
+        "B",
+        "R2",
+        "L",
+        "F'",
+        "U2",
+        "F",
+        "D2",
+        "U2",
+        "R'",
+        "R'",
+        "D2",
+        "R",
+        "L'",
+        "R2",
+        "F2"
+      ],
+      "facelets": "LUUUUDUDBDDDDDUULFFFFULLRFFLBBRRRBBLRRDFFFRLRLRDBBLUBB"
+    },
+    {
+      "scramble": [
+        "U'",
+        "R'",
+        "B'",
+        "R2",
+        "F2",
+        "D2",
+        "F2",
+        "R2",
+        "R2",
+        "F2",
+        "B2",
+        "L2",
+        "U2",
+        "F'",
+        "L2",
+        "F'",
+        "R2",
+        "D2",
+        "B2"
+      ],
+      "facelets": "UULUUDRRLRLFBDFLDBBBFFLLDRBDLFDRURRUDDBFFBDBUURRLBULFF"
+    },
+    {
+      "scramble": [
+        "B",
+        "D'",
+        "B'",
+        "L2",
+        "R'",
+        "F2",
+        "U'",
+        "B'",
+        "R2",
+        "D'",
+        "B2",
+        "B",
+        "D",
+        "F",
+        "U2",
+        "L'",
+        "R",
+        "U",
+        "F'",
+        "L2"
+      ],
+      "facelets": "FFFLURFRURLUDDFUBBDUDFLRRBBRUUBRBBLLRDFFFRDDLLULUBDDLB"
+    },
+    {
+      "scramble": [
+        "F'",
+        "U'",
+        "R2",
+        "L2",
+        "R2",
+        "F'",
+        "U'",
+        "L2",
+        "F'",
+        "F2",
+        "B2",
+        "U",
+        "L2",
+        "L",
+        "D2",
+        "L2",
+        "U'",
+        "B'",
+        "U",
+        "R2",
+        "F"
+      ],
+      "facelets": "LURDUBLFFUDLBDRFURDRULLRLLBURFDRDFUBBURFFFRBUDBBLBFDLD"
+    },
+    {
+      "scramble": [
+        "L'",
+        "F",
+        "L'",
+        "F",
+        "U",
+        "F'",
+        "D'",
+        "F'",
+        "L2",
+        "D'",
+        "R2",
+        "L",
+        "L'",
+        "R2",
+        "R2",
+        "L",
+        "L",
+        "B",
+        "U",
+        "R",
+        "U",
+        "B"
+      ],
+      "facelets": "URFUUUBBBUDDRDBDFFLLDULLFFBDRUBRLRLULRRDFURBFLDBFBFRDL"
+    },
+    {
+      "scramble": [
+        "R'",
+        "D",
+        "B",
+        "U2",
+        "F2",
+        "B",
+        "U2",
+        "F",
+        "U'",
+        "B'",
+        "D",
+        "R'",
+        "L",
+        "F2",
+        "R2",
+        "R",
+        "D2",
+        "F",
+        "F'",
+        "R'",
+        "L",
+        "U'",
+        "L2"
+      ],
+      "facelets": "BRURUDULRLDLUDRBULDURULLDFFDBFFRRFBBBBFDFLDFURFRDBBULL"
+    },
+    {
+      "scramble": [
+        "D2",
+        "U'",
+        "D",
+        "U2",
+        "D2",
+        "F",
+        "L'",
+        "U2",
+        "D2",
+        "L'",
+        "F",
+        "U",
+        "B2",
+        "D",
+        "L'",
+        "F'",
+        "R2",
+        "U",
+        "R",
+        "L'",
+        "B",
+        "D2",
+        "D'",
+        "L2"
+      ],
+      "facelets": "LFFLUUDUFUFRDDBLFLDUFRLRULBUBDFRBDDULRRDFLRDBRRBLBBFUB"
+    },
+    {
+      "scramble": [
+        "F",
+        "R'",
+        "R'",
+        "R'",
+        "F'",
+        "B'",
+        "F'",
+        "U",
+        "R",
+        "L2",
+        "B",
+        "F",
+        "D2",
+        "L2",
+        "B2",
+        "R2",
+        "L'",
+        "D'",
+        "B",
+        "L2",
+        "D2",
+        "D",
+        "L'",
+        "R",
+        "F2"
+      ],
+      "facelets": "DFDBUFUBULDUDDRBLLLRBDLBRLDRLRDRFRUULLFUFFBBBFUFRBRFUD"
+    },
+    {
+      "scramble": [
+        "F'",
+        "U2"
+      ],
+      "facelets": "RRRUUUUUULLLDDDDDDDRRLLULLULLUDRRDRRBBBFFFFFFFFFBBBBBB"
+    },
+    {
+      "scramble": [
+        "U",
+        "B2",
+        "U"
+      ],
+      "facelets": "UUDUUDUUDDDDDDDUUURRRRLLBLLBBBRRLRRFBBLFFFFFFRFFBBBLLL"
+    },
+    {
+      "scramble": [
+        "L2",
+        "L'",
+        "R2",
+        "B'"
+      ],
+      "facelets": "LLLBUDBUDFDUFDURRRFLLDLLULLRRBRRURRDUFBUFBUFBDDDBBBFFF"
+    },
+    {
+      "scramble": [
+        "R2",
+        "B'",
+        "R",
+        "L2",
+        "F"
+      ],
+      "facelets": "DLBDUBDDUDRRUDBURBLLLLLDLLFRRRURRBUUBBFFFFRUUDBFDBFLFF"
+    },
+    {
+      "scramble": [
+        "U",
+        "L2",
+        "L2",
+        "U2",
+        "D'",
+        "R"
+      ],
+      "facelets": "UULUUFUURDDLDDBDDRBBBLLLFFFBRFBRFBRFLLDFFDRRDURRUBBULL"
+    },
+    {
+      "scramble": [
+        "L2",
+        "F",
+        "R'",
+        "B",
+        "B'",
+        "F2",
+        "F2"
+      ],
+      "facelets": "DUBDUBLLBRRBUDFUDFLLULLDLLDRRRRRRDUUBBUFFUFFLDBFDBFRBF"
+    },
+    {
+      "scramble": [
+        "R",
+        "R'",
+        "B'",
+        "D2",
+        "B'",
+        "F",
+        "U'",
+        "F"
+      ],
+      "facelets": "DULDULRRFUUBDDDLUUBBDDLRDRRRFFURLULLBBDFFLFFRURLBBFBBF"
+    },
+    {
+      "scramble": [
+        "L'",
+        "L2",
+        "L'",
+        "B",
+        "R'",
+        "F'",
+        "U'",
+        "R",
+        "U"
+      ],
+      "facelets": "RRBUUBFFBLLDDDDLLFULLULUULUDDDRRURRUDDRFFFFFFLBBRBBRBB"
+    },
+    {
+      "scramble": [
+        "U2",
+        "R",
+        "L'",
+        "R2",
+        "B2",
+        "U",
+        "D",
+        "R2",
+        "L2",
+        "U"
+      ],
+      "facelets": "BUBBUFBDBFBFUDDFFFRRLLLRUBDLLRRRLDBUUFDDFULLRDFUUBDRRL"
+    },
+    {
+      "scramble": [
+        "D",
+        "R",
+        "F",
+        "F",
+        "D",
+        "U2",
+        "R2",
+        "L",
+        "B",
+        "D'",
+        "F'"
+      ],
+      "facelets": "DLLBUUFRDBRDDDRUDULLUDLUFBLRFUURBRDBLUBBFLDFFBFFRBLRFR"
+    },
+    {
+      "scramble": [
+        "B'",
+        "R2",
+        "B'",
+        "D2",
+        "F",
+        "L",
+        "U",
+        "F2",
+        "R'",
+        "D2",
+        "U'",
+        "U'"
+      ],
+      "facelets": "UUUBULFBBUDFUDFDDDLLLRLURLFDFRBRLRRBDRRFFDLFUBBBDBULRF"
+    },
+    {
+      "scramble": [
+        "R",
+        "B2",
+        "L",
+        "L'",
+        "R",
+        "U2",
+        "R",
+        "B",
+        "U2",
+        "D'",
+        "F",
+        "R",
+        "U"
+      ],
+      "facelets": "BBULUDBUUULDDDBDDFLFUULFFFRFBBURRBURRLLRFRFBRLRDDBFDLL"
+    },
+    {
+      "scramble": [
+        "R2",
+        "R'",
+        "L'",
+        "B",
+        "F2",
+        "B'",
+        "F'",
+        "L2",
+        "R2",
+        "L",
+        "B",
+        "U'",
+        "R",
+        "L'"
+      ],
+      "facelets": "RBBBUUBFULRFBDBLLRDLLFLLDUDRRRRRDUDUUDFUFFBDLDRFLBUBFF"
+    },
+    {
+      "scramble": [
+        "F2",
+        "F",
+        "R",
+        "L2",
+        "R",
+        "L2",
+        "D",
+        "B2",
+        "B",
+        "D2",
+        "R'",
+        "B",
+        "L",
+        "B'",
+        "D"
+      ],
+      "facelets": "LFFBUBDRBLFFDDDRBBFLLULLBLUUUDRRBRFDBFLUFDFUURLDDBRRRU"
+    },
+    {
+      "scramble": [
+        "D'",
+        "F'",
+        "B'",
+        "U",
+        "R'",
+        "D",
+        "D2",
+        "U'",
+        "L2",
+        "B",
+        "F",
+        "U2",
+        "D2",
+        "D2",
+        "L'",
+        "U2"
+      ],
+      "facelets": "FBDLUDRDDBBDUDRUUUDFBRLLLBUBRRRRDBBRULLUFFLLRFDLFBUFFF"
+    },
+    {
+      "scramble": [
+        "D",
+        "L",
+        "R2",
+        "U2",
+        "R2",
+        "R'",
+        "R",
+        "F",
+        "L2",
+        "D2",
+        "D",
+        "U2",
+        "B",
+        "L'",
+        "R2",
+        "U'",
+        "F2"
+      ],
+      "facelets": "RDRRUUUBLUDBUDFDDLBBLRLDLLRFFFFRUULBFLDFFRFBRDRDBBUULB"
+    },
+    {
+      "scramble": [
+        "B",
+        "R'",
+        "B2",
+        "L",
+        "B2",
+        "U2",
+        "F2",
+        "L2",
+        "U2",
+        "L",
+        "R2",
+        "U'",
+        "U'",
+        "B2",
+        "F'",
+        "B",
+        "B2",
+        "B'"
+      ],
+      "facelets": "LUUFUURLULRRBDFRLRDRUDLDDUFLRLRRLFLUFDBFFBDDDFFBUBBBBB"
+    },
+    {
+      "scramble": [
+        "B2",
+        "D'",
+        "L",
+        "F",
+        "B",
+        "R'",
+        "D",
+        "B2",
+        "B2",
+        "D'",
+        "D",
+        "L'",
+        "F'",
+        "R'",
+        "D",
+        "D'",
+        "R'",
+        "F",
+        "L2"
+      ],
+      "facelets": "RLRBURBLRUBRRDLLFLDDDDLRDDFUFURRFDDBLUBBFULUBFBFLBFUUF"
+    },
+    {
+      "scramble": [
+        "D2",
+        "D",
+        "R2",
+        "R2",
+        "F",
+        "L'",
+        "F",
+        "R'",
+        "L2",
+        "B'",
+        "F'",
+        "D",
+        "D2",
+        "R",
+        "L2",
+        "U'",
+        "B'",
+        "B",
+        "L'",
+        "U'"
+      ],
+      "facelets": "LRLFULFLDUFFDDBBRFDUDFLLRFBLUUDRRUUURDFBFBRLLBUBBBRRDD"
+    },
+    {
+      "scramble": [
+        "F",
+        "U",
+        "L2",
+        "L",
+        "L2",
+        "R2",
+        "B'",
+        "F",
+        "B'",
+        "B'",
+        "L2",
+        "L'",
+        "L'",
+        "L",
+        "L",
+        "L'",
+        "D",
+        "L2",
+        "B'",
+        "L'",
+        "F"
+      ],
+      "facelets": "FLBFUDRUBFUDBDRUDURDDDLFFULLRLFRUFBBBLDRFLURLUBDFBLRBR"
+    },
+    {
+      "scramble": [
+        "R",
+        "U",
+        "U",
+        "R",
+        "B2",
+        "B'",
+        "L",
+        "U'",
+        "D2",
+        "R",
+        "L",
+        "L2",
+        "D'",
+        "B'",
+        "D",
+        "B",
+        "R'",
+        "F2",
+        "F'",
+        "U'",
+        "L2",
+        "B"
+      ],
+      "facelets": "LDRBURBFUBRRDDFFLDDUUFLULRUFUUFRDDLFRRLLFULBBFBBLBDRBD"
+    },
+    {
+      "scramble": [
+        "D'",
+        "L'",
+        "L2",
+        "D'",
+        "D2",
+        "L",
+        "B2",
+        "L2",
+        "F'",
+        "F",
+        "U",
+        "L2",
+        "D",
+        "D'",
+        "D2",
+        "R2",
+        "L",
+        "F",
+        "D2",
+        "D2",
+        "B'",
+        "B",
+        "L"
+      ],
+      "facelets": "BUUDUUFFRDLBBDDLFFLRULLRUULBFFURRUBRLDDBFRFDRRLDFBBDLB"
+    },
+    {
+      "scramble": [
+        "U2",
+        "D2",
+        "U2",
+        "D2",
+        "B2",
+        "U'",
+        "D",
+        "D",
+        "U",
+        "F2",
+        "D",
+        "U",
+        "L'",
+        "B",
+        "B",
+        "F",
+        "D",
+        "B2",
+        "L'",
+        "B",
+        "F",
+        "D",
+        "F2",
+        "D'"
+      ],
+      "facelets": "ULFRUDRULBURLDLRRLLDUULFDURFBUBRDFFDFBDDFRURDLBBLBFBFB"
+    },
+    {
+      "scramble": [
+        "B'",
+        "R2",
+        "B'",
+        "B",
+        "B",
+        "D'",
+        "U'",
+        "B",
+        "D'",
+        "B'",
+        "B'",
+        "R",
+        "U'",
+        "U",
+        "D'",
+        "L",
+        "R",
+        "R2",
+        "F'",
+        "R'",
+        "R2",
+        "F'",
+        "B'",
+        "B'",
+        "U'"
+      ],
+      "facelets": "RDLUUBBLDUURFDRDDRURDFLUFLFFLUFRBUBBLDRBFRLLFBRBDBUDFL"
+    },
+    {
+      "scramble": [
+        "F2",
+        "F"
+      ],
+      "facelets": "UUUUUURRRLLLDDDDDDLLULLULLUDRRDRRDRRFFFFFFFFFBBBBBBBBB"
+    },
+    {
+      "scramble": [
+        "F'",
+        "F",
+        "R'"
+      ],
+      "facelets": "UUBUUBUUBDDFDDFDDFLLLLLLLLLRRRRRRRRRFFUFFUFFUDBBDBBDBB"
+    },
+    {
+      "scramble": [
+        "U2",
+        "U",
+        "U2",
+        "B'"
+      ],
+      "facelets": "LLFUUUUUUDDDDDDRRBDFFDLLDLLBBURRURRURRRFFFFFFLBBLBBLBB"
+    },
+    {
+      "scramble": [
+        "L'",
+        "F'",
+        "D2",
+        "L'",
+        "L'"
+      ],
+      "facelets": "DUUDUULRRFDBFDBRLLRRBULLULLDRRDRRLLFDFFUFFUBUBBBBBFDDF"
+    },
+    {
+      "scramble": [
+        "R",
+        "U",
+        "F",
+        "U'",
+        "D",
+        "F2"
+      ],
+      "facelets": "UUDUULRDDLUUDDRBBULLDLLFUBFBFRDRRLDRBLLRFFDFFFBBUBBFRR"
+    },
+    {
+      "scramble": [
+        "U'",
+        "U'",
+        "F2",
+        "F",
+        "U'",
+        "U2",
+        "F2"
+      ],
+      "facelets": "LUURUULLRUURDDDDDDBFDLLDLLFUFFURRFRRFFBFFBLLDRRUBBBBBB"
+    },
+    {
+      "scramble": [
+        "L",
+        "F2",
+        "L",
+        "U",
+        "L",
+        "D'",
+        "B2",
+        "B2"
+      ],
+      "facelets": "UDDFUULUUBDDUDDLBDRLBRLFFFUBBFLRRBBFDRRDFULRRLLFBBFRLU"
+    },
+    {
+      "scramble": [
+        "D",
+        "L",
+        "R2",
+        "U",
+        "D'",
+        "L",
+        "U'",
+        "U2",
+        "U"
+      ],
+      "facelets": "DDLUUDRBLFUUUDDRFLLBDLLFBLRUBURRRFRDBLFUFBDRRBFFFBDBLU"
+    },
+    {
+      "scramble": [
+        "D",
+        "B2",
+        "B'",
+        "L'",
+        "L",
+        "R'",
+        "F'",
+        "D",
+        "F",
+        "B'"
+      ],
+      "facelets": "DUUUURBURFDFLDLLFDLLLFLDBBLDDRRRRRFRUFFBFUULUBBFBBRBDD"
+    },
+    {
+      "scramble": [
+        "R'",
+        "R'",
+        "B'",
+        "F2",
+        "F2",
+        "L",
+        "F",
+        "B",
+        "B",
+        "D'",
+        "U'"
+      ],
+      "facelets": "FDDRULRBLRUFRDLRFLDFFULDBBBUULURLRBBDDFFFFDRUBRLDBBULU"
+    },
+    {
+      "scramble": [
+        "R2",
+        "B2",
+        "L",
+        "D'",
+        "B'",
+        "R",
+        "D",
+        "D",
+        "D'",
+        "R'",
+        "U2",
+        "F2"
+      ],
+      "facelets": "DUFDUFUDDULDLDUDBBRRBFLRRBFLRRLRRLBRLFFBFULDBUFBUBLUDF"
+    },
+    {
+      "scramble": [
+        "B",
+        "F",
+        "U",
+        "L'",
+        "B'",
+        "L",
+        "D2",
+        "L'",
+        "L",
+        "R2",
+        "D",
+        "F",
+        "F'"
+      ],
+      "facelets": "BFLBUDLURRDBRDDRRFLLDULDDFFDLUURUUBLFRFFFLURRBLDFBBUBB"
+    },
+    {
+      "scramble": [
+        "U2",
+        "U",
+        "U",
+        "B",
+        "U",
+        "D2",
+        "L'",
+        "R",
+        "B2",
+        "B'",
+        "L",
+        "F",
+        "B2",
+        "R"
+      ],
+      "facelets": "FFBLURDLLLLFDDBBBFLULDLLURFBURDRRRURBFUBFBDDUDUUFBFDRR"
+    },
+    {
+      "scramble": [
+        "R2",
+        "D",
+        "U'",
+        "U",
+        "F'",
+        "U'",
+        "D",
+        "B2",
+        "D'",
+        "B2",
+        "U'",
+        "R2",
+        "F'",
+        "R",
+        "B'"
+      ],
+      "facelets": "RLRUUFLRFLUBDDLRRRURBDLUFBFLLULRRLDBDFUBFUDFUFBBBBFDDD"
+    },
+    {
+      "scramble": [
+        "B",
+        "R'",
+        "B",
+        "L",
+        "D",
+        "F'",
+        "D'",
+        "L'",
+        "B2",
+        "L'",
+        "B'",
+        "D'",
+        "D",
+        "R",
+        "D",
+        "L"
+      ],
+      "facelets": "DULDULURULBDDDDRBBLRBBLUDLDRFFRRDRFRLUFLFFBLFUFFBBRUUB"
+    },
+    {
+      "scramble": [
+        "L'",
+        "F'",
+        "B",
+        "B'",
+        "D'",
+        "B2",
+        "F'",
+        "R'",
+        "D",
+        "B'",
+        "D2",
+        "U'",
+        "R",
+        "B'",
+        "R",
+        "U'",
+        "L'"
+      ],
+      "facelets": "UUUFUFFRDFBDDDLRFBRRUDLFDLDBLRBRRRUULBLUFLLDFBBFUBRLDB"
+    },
+    {
+      "scramble": [
+        "B2",
+        "L'",
+        "U'",
+        "D",
+        "F'",
+        "B'",
+        "F'",
+        "U",
+        "L'",
+        "F'",
+        "F",
+        "D2",
+        "U",
+        "D",
+        "U'",
+        "L",
+        "D'",
+        "L'"
+      ],
+      "facelets": "DDBFULRUBDLUFDRRUURRURLFFLLLULLRURDFFFDDFDFBBUBBRBBLBD"
+    },
+    {
+      "scramble": [
+        "R",
+        "L",
+        "R",
+        "B'",
+        "U",
+        "L2",
+        "U'",
+        "L",
+        "L",
+        "R2",
+        "D'",
+        "L",
+        "B'",
+        "L",
+        "D",
+        "U'",
+        "L2",
+        "L",
+        "U2"
+      ],
+      "facelets": "LLBFUBRUFUUBUDDFRRDLFDLBLLBLDRURLLRFDRURFBRFUDBBDBFUFD"
+    },
+    {
+      "scramble": [
+        "B'",
+        "U",
+        "U2",
+        "B'",
+        "R2",
+        "F'",
+        "F",
+        "R2",
+        "U",
+        "D'",
+        "D2",
+        "U",
+        "R2",
+        "D",
+        "R2",
+        "R'",
+        "U",
+        "F'",
+        "F2",
+        "L"
+      ],
+      "facelets": "RUUBUULLURLDBDFLLLBRURLBBUFBLLRRFRRFBFRDFUUDFFFDDBDDBD"
+    },
+    {
+      "scramble": [
+        "D2",
+        "L'",
+        "D'",
+        "L2",
+        "B2",
+        "D2",
+        "F'",
+        "F'",
+        "R2",
+        "U2",
+        "L'",
+        "D2",
+        "R",
+        "D'",
+        "R2",
+        "F2",
+        "R'",
+        "D2",
+        "F2",
+        "L'",
+        "R2"
+      ],
+      "facelets": "BULUUDBUBDUUFDBFBULFURLFDLLDLURRBLRRRRRDFDFLFBBDDBFFLR"
+    },
+    {
+      "scramble": [
+        "L'",
+        "D'",
+        "R'",
+        "R2",
+        "B'",
+        "D",
+        "R2",
+        "L'",
+        "B2",
+        "U'",
+        "U2",
+        "D2",
+        "F'",
+        "D",
+        "L",
+        "U",
+        "R2",
+        "R2",
+        "B'",
+        "L",
+        "L2",
+        "L2"
+      ],
+      "facelets": "DFBBUDLBRDFUUDUDLFLLFDLBLFFBLULRDBRUURDUFURRLRDFBBRRFB"
+    },
+    {
+      "scramble": [
+        "B2",
+        "B",
+        "L2",
+        "L",
+        "R'",
+        "R2",
+        "R2",
+        "F2",
+        "F'",
+        "F'",
+        "L'",
+        "R",
+        "F'",
+        "L2",
+        "F",
+        "B2",
+        "R2",
+        "R",
+        "B2",
+        "U2",
+        "U'",
+        "F",
+        "R2"
+      ],
+      "facelets": "LUBLUFDDRURFDDLBRRFFLRLDRLFURLURFDBFBBBFFBLURULDUBDUBD"
+    },
+    {
+      "scramble": [
+        "B",
+        "B'",
+        "B2",
+        "F",
+        "L2",
+        "F2",
+        "R'",
+        "R'",
+        "F",
+        "R2",
+        "D'",
+        "U'",
+        "F",
+        "F",
+        "D",
+        "D",
+        "R2",
+        "D'",
+        "L",
+        "B'",
+        "B'",
+        "R'",
+        "D2",
+        "B2"
+      ],
+      "facelets": "RULFUUUDDBULFDBLURFDBLLBDRRRLFBRLBRDLRBDFLURDUFUFBDFBF"
+    },
+    {
+      "scramble": [
+        "D",
+        "B2",
+        "D'",
+        "U'",
+        "D2",
+        "B2",
+        "U'",
+        "F2",
+        "D'",
+        "D2",
+        "L'",
+        "B",
+        "B2",
+        "L",
+        "R",
+        "U2",
+        "R",
+        "U2",
+        "D2",
+        "F",
+        "F'",
+        "D2",
+        "L'",
+        "U",
+        "R'"
+      ],
+      "facelets": "FFUDULFFDRUBBDFFRDUBDRLRULBLDBDRLUUBRLFUFFDBRLRRUBDLBL"
+    },
+    {
+      "scramble": [
+        "U",
+        "B"
+      ],
+      "facelets": "BRRUUUUUUDDDDDDFLLUFFULLULLBBDRRDRRDRRRFFFFFFBBLBBLBBL"
+    },
+    {
+      "scramble": [
+        "U'",
+        "D'",
+        "R2"
+      ],
+      "facelets": "UUDUUDUUDDDUDDUDDUBBBLLLFFFBBBRRRFFFLLLFFBRRRRRRFBBLLL"
+    },
+    {
+      "scramble": [
+        "R'",
+        "B2",
+        "F'",
+        "B2"
+      ],
+      "facelets": "UUBUUBRRRLLLDDFDDFLLBLLULLUFRRDRRDRRUUUFFFFFFDBBDBBDBB"
+    },
+    {
+      "scramble": [
+        "B",
+        "R2",
+        "R2",
+        "L",
+        "U'"
+      ],
+      "facelets": "RUURUUBBBFDDFDDFLLBBLLLLLLLRFFRRDRRDUUUUFFUFFRRDBBDBBD"
+    },
+    {
+      "scramble": [
+        "R'",
+        "D'",
+        "L'",
+        "B2",
+        "F'",
+        "F2"
+      ],
+      "facelets": "DDBFUBFFUDRRBDDBUFBLLRLFRLFRRLURLBBLDDFRFFRUUULLUBDUBD"
+    },
+    {
+      "scramble": [
+        "B'",
+        "B",
+        "L",
+        "U",
+        "B'",
+        "L",
+        "D2"
+      ],
+      "facelets": "BLUBUUDUUDRUDDUDDRDDFLLFRRBBBBRRBLLFLRRUFFLBFLDRLBFUFF"
+    },
+    {
+      "scramble": [
+        "U",
+        "D'",
+        "U2",
+        "B2",
+        "R2",
+        "F2",
+        "U'",
+        "B2"
+      ],
+      "facelets": "UUUDUDDUDUUUDDUDDDFLLRLLRFBLRFLRRBFRBBFBFFRLLRRLBBFBBF"
+    },
+    {
+      "scramble": [
+        "L2",
+        "F2",
+        "B2",
+        "L'",
+        "F'",
+        "F2",
+        "F",
+        "U2",
+        "U2"
+      ],
+      "facelets": "FDUFUUDUBUDFBDDBUDRRLLLLRRLRRLLRLRRLBFUBFUBFUFBDFBDFBD"
+    },
+    {
+      "scramble": [
+        "L",
+        "R",
+        "L",
+        "D2",
+        "B2",
+        "B'",
+        "R'",
+        "F2",
+        "R2",
+        "R'"
+      ],
+      "facelets": "RRUDUBDDBBUUBDULLRFLRULRDRULLRRRDLLBFBDFFDLFFBUUFBBDFF"
+    },
+    {
+      "scramble": [
+        "U'",
+        "B",
+        "U'",
+        "R2",
+        "F2",
+        "L2",
+        "L",
+        "D",
+        "B2",
+        "L",
+        "U"
+      ],
+      "facelets": "RFFDUUDDULRRDDUBUFFFFBLDRLDLLDLRBBBLLRBBFFBUURRURBLUFD"
+    },
+    {
+      "scramble": [
+        "L'",
+        "D2",
+        "D2",
+        "D",
+        "F2",
+        "L2",
+        "L",
+        "U2",
+        "U'",
+        "R2",
+        "F'",
+        "D"
+      ],
+      "facelets": "FFFBUDFRBUULDDBUUBULDLLURRFLFLURLUDDRBDRFFLLBDRRDBFRBB"
+    },
+    {
+      "scramble": [
+        "F'",
+        "U2",
+        "D",
+        "L'",
+        "L'",
+        "U",
+        "L2",
+        "R'",
+        "R2",
+        "F'",
+        "U'",
+        "U'",
+        "L2"
+      ],
+      "facelets": "RFFUUUUDRFURFDBUDBUBBULLFDDDRUDRFDRLLBFBFLLFBLLBRBLDRR"
+    },
+    {
+      "scramble": [
+        "B",
+        "F",
+        "R2",
+        "B'",
+        "F'",
+        "D'",
+        "D'",
+        "U'",
+        "L2",
+        "B'",
+        "B'",
+        "U2",
+        "L'",
+        "L2"
+      ],
+      "facelets": "RUDBUULDDLUUBDDRDUBRBBLBBLBLRRRRLLLRDFFDFFUFFFLDFBUFRU"
+    },
+    {
+      "scramble": [
+        "U",
+        "F2",
+        "R",
+        "L2",
+        "U2",
+        "F2",
+        "D'",
+        "F2",
+        "D",
+        "B'",
+        "D2",
+        "L",
+        "F",
+        "U'",
+        "L"
+      ],
+      "facelets": "LDDUULRBULRDUDURUUDRULLFDBULFRBRDFFBFDBRFRFDLFLBFBBRLB"
+    },
+    {
+      "scramble": [
+        "U2",
+        "L2",
+        "L'",
+        "R'",
+        "U'",
+        "F'",
+        "D'",
+        "D",
+        "R'",
+        "R",
+        "F2",
+        "F",
+        "B'",
+        "B'",
+        "F",
+        "F'"
+      ],
+      "facelets": "FDFUUUBDBFBBFDFFBBRFLRLLULURBLRRLDRDUFUUFURLLDBDDBDRRL"
+    },
+    {
+      "scramble": [
+        "U",
+        "F'",
+        "R2",
+        "B",
+        "R2",
+        "D",
+        "R'",
+        "R2",
+        "L'",
+        "R",
+        "F'",
+        "U",
+        "D2",
+        "R2",
+        "U",
+        "F2",
+        "U2"
+      ],
+      "facelets": "LDRRULFRBFLLUDDBBFDUDFLDRBDUFBRRDFFURBLBFFLUUURBLBURLD"
+    },
+    {
+      "scramble": [
+        "U2",
+        "D2",
+        "R",
+        "F",
+        "U'",
+        "B'",
+        "R'",
+        "D'",
+        "D'",
+        "D'",
+        "F'",
+        "B2",
+        "D2",
+        "R'",
+        "L2",
+        "B",
+        "D2",
+        "F2"
+      ],
+      "facelets": "UURLUFDULBFURDUFLDRDRBLFLDLBDBRRDLFRFRURFBDLFULFBBUBBD"
+    },
+    {
+      "scramble": [
+        "R",
+        "U'",
+        "B2",
+        "B'",
+        "L'",
+        "L'",
+        "D2",
+        "R",
+        "R2",
+        "R'",
+        "D'",
+        "U2",
+        "R'",
+        "B'",
+        "R",
+        "B'",
+        "L'",
+        "D",
+        "B2"
+      ],
+      "facelets": "BLFRUDBRDUDFRDULBLDFULLBBDFLLRDRBDFBRUFLFBLFRUURUBFURD"
+    },
+    {
+      "scramble": [
+        "F",
+        "F'",
+        "U'",
+        "U'",
+        "B'",
+        "R2",
+        "R'",
+        "L",
+        "L'",
+        "R'",
+        "U'",
+        "L2",
+        "R'",
+        "U'",
+        "U",
+        "D2",
+        "D'",
+        "D",
+        "D",
+        "F'"
+      ],
+      "facelets": "DUFDUFBBDDDUDDRRLLLLLLLUUFRFUUFRRRBDUURRFRBBBLLFDBFBBF"
+    },
+    {
+      "scramble": [
+        "F2",
+        "F",
+        "L",
+        "U'",
+        "L2",
+        "D",
+        "B2",
+        "L",
+        "D'",
+        "U'",
+        "U",
+        "U'",
+        "R'",
+        "U2",
+        "R2",
+        "U'",
+        "D2",
+        "L",
+        "U'",
+        "U",
+        "D'"
+      ],
+      "facelets": "FFUDURLULLUUDDLLFBRBDRLRULUDFFRRLRFDFLBBFUFBBRDDBBDRUB"
+    },
+    {
+      "scramble": [
+        "D'",
+        "F",
+        "D2",
+        "F",
+        "U2",
+        "D'",
+        "B",
+        "F'",
+        "F",
+        "L2",
+        "F",
+        "D2",
+        "L'",
+        "U",
+        "R2",
+        "D",
+        "D",
+        "L'",
+        "B2",
+        "R2",
+        "R",
+        "F'"
+      ],
+      "facelets": "BLDRUDLRBUBBUDBUFUUFDULURFRDRRLRDDDFFURLFFFRLFBLLBBLDB"
+    },
+    {
+      "scramble": [
+        "U2",
+        "L",
+        "D'",
+        "D",
+        "L",
+        "U2",
+        "F2",
+        "D",
+        "R",
+        "F",
+        "L'",
+        "F2",
+        "D",
+        "F",
+        "D'",
+        "F'",
+        "F'",
+        "D'",
+        "B2",
+        "L2",
+        "F'",
+        "D",
+        "L2"
+      ],
+      "facelets": "UBLUUBRFDURRDDLDDRFBBRLFBFLBLDBRLUDDULLUFRBUFFDLUBFFRR"
+    },
+    {
+      "scramble": [
+        "U",
+        "R",
+        "D'",
+        "R'",
+        "D",
+        "L2",
+        "F2",
+        "D'",
+        "B",
+        "U",
+        "L2",
+        "D",
+        "R2",
+        "L",
+        "D",
+        "B",
+        "R'",
+        "R2",
+        "R'",
+        "R",
+        "U",
+        "D2",
+        "F'",
+        "L'"
+      ],
+      "facelets": "FFRUULLFUURBLDDULLRFDBLBBDRBBDFRRDRUFDRDFLFULBRDBBUFUL"
+    },
+    {
+      "scramble": [
+        "U'",
+        "B'",
+        "B'",
+        "B2",
+        "R2",
+        "L",
+        "L'",
+        "L'",
+        "B",
+        "D'",
+        "U2",
+        "U2",
+        "B",
+        "B",
+        "F'",
+        "R'",
+        "L",
+        "U2",
+        "B",
+        "B2",
+        "R'",
+        "D",
+        "U2",
+        "D",
+        "B"
+      ],
+      "facelets": "DUDBURBFFUUUDDLLRUFRLBLLBRBDUBDRLFUFUDLFFBRBRRFRDBLLFD"
+    },
+    {
+      "scramble": [
+        "U",
+        "R"
+      ],
+      "facelets": "UURUUFUUFDDBDDBDDLFFFLLLLLLRRBRRBRRBRRDFFDFFDULLUBBUBB"
+    },
+    {
+      "scramble": [
+        "D",
+        "B",
+        "B"
+      ],
+      "facelets": "DDDUUUUUUDDDDDDUUUFLLRLLRBBRRBRRLFFLFFFFFFLLLRRRBBBBBB"
+    },
+    {
+      "scramble": [
+        "B'",
+        "F2",
+        "F",
+        "F2"
+      ],
+      "facelets": "LLLUUULLLRRRDDDRRRDLDDLDDLDURUURUURUFFFFFFFFFBBBBBBBBB"
+    },
+    {
+      "scramble": [
+        "L'",
+        "F2",
+        "R'",
+        "B2",
+        "L'"
+      ],
+      "facelets": "FDBFUBFDBDUDDDDFUFRRRLLLLRRRRLRRLLLLUFUBFUBFBUBDUBFUBD"
+    },
+    {
+      "scramble": [
+        "U2",
+        "F'",
+        "R2",
+        "R2",
+        "B'",
+        "F'"
+      ],
+      "facelets": "LLRUUUDDDUUUDDDRRLDRRDLRDLLLLULRURRUFFFFFFBBBFBBFBBFBB"
+    },
+    {
+      "scramble": [
+        "D",
+        "R",
+        "L'",
+        "R2",
+        "R",
+        "L'",
+        "F"
+      ],
+      "facelets": "DUUDUULLBFRRUDDUDDBBULLDLLDDRRURRUFFBBRLFFLFFBBLBBFRRF"
+    },
+    {
+      "scramble": [
+        "R2",
+        "R",
+        "L",
+        "U2",
+        "R",
+        "U",
+        "B2",
+        "U2"
+      ],
+      "facelets": "DUUUUUFDUFDDFDDBBBBFLLLLULLLBFRRLRRDDBBUFFUFFRRLDBBRRR"
+    },
+    {
+      "scramble": [
+        "U2",
+        "D'",
+        "U",
+        "U2",
+        "F'",
+        "B'",
+        "L",
+        "R",
+        "R'"
+      ],
+      "facelets": "LLFLUULRBRLFRDDRRBDDDFLFUUUDBUDRUDBUFFRUFRBFRLBBLBDLBF"
+    },
+    {
+      "scramble": [
+        "U",
+        "F'",
+        "B2",
+        "U'",
+        "B2",
+        "U'",
+        "R",
+        "D2",
+        "B'",
+        "F"
+      ],
+      "facelets": "BLLUUFUULFRDBDDUFRLLRLLUFRRUDUDRRFLBBRFBFBDDLBBDFBFDUR"
+    },
+    {
+      "scramble": [
+        "F",
+        "L",
+        "D2",
+        "R",
+        "U",
+        "B",
+        "L",
+        "U'",
+        "L'",
+        "L'",
+        "R"
+      ],
+      "facelets": "DUBUUFBLFRDFRDFLLLFLRFLRUUUDDDRRURRUDBLDFBBBULBRFBLFDB"
+    },
+    {
+      "scramble": [
+        "L",
+        "R",
+        "U'",
+        "B'",
+        "U",
+        "R",
+        "F",
+        "L2",
+        "L2",
+        "F",
+        "B",
+        "B2"
+      ],
+      "facelets": "BDLBUDRDFDUBFDRDDRRLFRLRFLRLRBLRULFFDFUBFUBFUDBUBBUULL"
+    },
+    {
+      "scramble": [
+        "B'",
+        "D'",
+        "R'",
+        "B'",
+        "F'",
+        "F",
+        "B'",
+        "B'",
+        "F",
+        "D2",
+        "R'",
+        "B2",
+        "U'"
+      ],
+      "facelets": "ULRRULBUFFDFFDFUBBLUDFLDFRDRFBURLUUDLLDRFBLBLUDBBBDRRR"
+    },
+    {
+      "scramble": [
+        "R2",
+        "L2",
+        "U",
+        "B'",
+        "L'",
+        "R'",
+        "R'",
+        "D2",
+        "R'",
+        "F2",
+        "F2",
+        "L",
+        "D'",
+        "R2"
+      ],
+      "facelets": "LLLUUDDDRLLRRDBUUBDFBBLLBFFDFFDRRURRRRFBFBDDFUFBUBUULL"
+    },
+    {
+      "scramble": [
+        "D2",
+        "D",
+        "L2",
+        "D",
+        "U",
+        "R",
+        "U'",
+        "D'",
+        "D2",
+        "L",
+        "R",
+        "R'",
+        "U'",
+        "R'",
+        "B'"
+      ],
+      "facelets": "BBBFUURFRLDUBDDLLDLRFBLFFLFFBLFRURRRDLUDFUDLBUDDRBRBUU"
+    },
+    {
+      "scramble": [
+        "D'",
+        "B'",
+        "B'",
+        "U'",
+        "R",
+        "F",
+        "F'",
+        "L2",
+        "R2",
+        "L2",
+        "L2",
+        "L'",
+        "L'",
+        "D2",
+        "B2",
+        "F2"
+      ],
+      "facelets": "DDLDUBUURRUDFDDBUDFLRBLFLRFBLFLRRLFLBBDUFFULBURRBBDFRU"
+    },
+    {
+      "scramble": [
+        "U",
+        "L'",
+        "R'",
+        "B'",
+        "L'",
+        "R'",
+        "B",
+        "D'",
+        "R'",
+        "B2",
+        "R2",
+        "F2",
+        "R'",
+        "B2",
+        "L2",
+        "U'",
+        "D"
+      ],
+      "facelets": "DLURUUBDBDDBBDUUBBLFRFLRLDFRBFRRFDRUDFUDFBRLLRUFLBULLF"
+    },
+    {
+      "scramble": [
+        "F'",
+        "B'",
+        "B'",
+        "F",
+        "R",
+        "D",
+        "D2",
+        "R",
+        "R",
+        "R'",
+        "B2",
+        "F'",
+        "R'",
+        "D2",
+        "R2",
+        "D2",
+        "U'",
+        "L"
+      ],
+      "facelets": "DDLFUBRUDRLUFDLDDLRRFRLLFUFBUFRRRRBBDLLDFUUFBUFBDBBUBL"
+    },
+    {
+      "scramble": [
+        "L",
+        "B'",
+        "B'",
+        "F",
+        "L2",
+        "F2",
+        "R2",
+        "U",
+        "R2",
+        "L",
+        "D2",
+        "L2",
+        "R",
+        "R'",
+        "B'",
+        "U",
+        "U",
+        "B",
+        "R"
+      ],
+      "facelets": "FFRUUBBFLUUBFDDRLDRRUDLLDDFBRUURBDLLRRUBFFLBLFLDDBRFUB"
+    },
+    {
+      "scramble": [
+        "D2",
+        "D",
+        "U'",
+        "B'",
+        "F",
+        "L2",
+        "F2",
+        "D'",
+        "R2",
+        "D2",
+        "U2",
+        "R'",
+        "B2",
+        "R2",
+        "R2",
+        "L'",
+        "L2",
+        "L",
+        "U'",
+        "D2"
+      ],
+      "facelets": "BLLDULFUDFRFRDRRUURBLULFDURBBFFRDRBLDFLLFDDFUUDURBLBBB"
+    },
+    {
+      "scramble": [
+        "F2",
+        "R'",
+        "U",
+        "L'",
+        "U'",
+        "D",
+        "F'",
+        "U'",
+        "B2",
+        "L",
+        "U'",
+        "B",
+        "R2",
+        "L",
+        "L'",
+        "L2",
+        "F2",
+        "L2",
+        "F'",
+        "B'",
+        "L"
+      ],
+      "facelets": "DBUDUURRFRBBDDULBRLBDFLLBLFLFRDRFLLDBUUFFRUUUBRFDBRFLD"
+    },
+    {
+      "scramble": [
+        "L",
+        "R'",
+        "F2",
+        "B",
+        "R2",
+        "D2",
+        "L2",
+        "U",
+        "B2",
+        "U'",
+        "L'",
+        "B",
+        "D2",
+        "R2",
+        "D'",
+        "B'",
+        "B'",
+        "R",
+        "D",
+        "B",
+        "B2",
+        "U'"
+      ],
+      "facelets": "DRFDUDUBDUFDRDFLLUBBFDLLUUBRFLDRFRRFRUBBFLRUFDBLLBRLUB"
+    },
+    {
+      "scramble": [
+        "D2",
+        "U",
+        "F'",
+        "D'",
+        "U2",
+        "B2",
+        "R'",
+        "R",
+        "U'",
+        "F'",
+        "B2",
+        "U2",
+        "B2",
+        "L'",
+        "L2",
+        "F'",
+        "B",
+        "U",
+        "L",
+        "B'",
+        "L'",
+        "D'",
+        "B'"
+      ],
+      "facelets": "FUBDULRDDUDFLDDRBLRLDLLRUUBLBDURUUBBBRFFFRRFLLFDBBFURF"
+    },
+    {
+      "scramble": [
+        "R2",
+        "R'",
+        "U",
+        "D'",
+        "R'",
+        "B",
+        "B",
+        "B2",
+        "D",
+        "U2",
+        "L'",
+        "B'",
+        "D'",
+        "B2",
+        "U'",
+        "B2",
+        "R'",
+        "F2",
+        "L'",
+        "D'",
+        "F'",
+        "F2",
+        "B2",
+        "B"
+      ],
+      "facelets": "ULDUURUFDDLDFDUBDBFLFRLULLFBFFBRRBFRRDLBFRRDRLBLUBDUBU"
+    },
+    {
+      "scramble": [
+        "B'",
+        "B'",
+        "U2",
+        "F",
+        "D2",
+        "R",
+        "B2",
+        "U",
+        "R'",
+        "U'",
+        "F",
+        "F'",
+        "L",
+        "F",
+        "R2",
+        "D2",
+        "D2",
+        "F2",
+        "B'",
+        "U'",
+        "B",
+        "U2",
+        "B",
+        "D'",
+        "B"
+      ],
+      "facelets": "UUFFURRBRDBDRDDLUFRRBLLLUULBDUURFLLRURDBFBFDBLFFDBFDLB"
+    },
+    {
+      "scramble": [
+        "U'",
+        "F'"
+      ],
+      "facelets": "UUUUUUFRRBLLDDDDDDBBULLULLUDFFDRRDRRLFFLFFLFFRRRBBBBBB"
+    },
+    {
+      "scramble": [
+        "F2",
+        "U",
+        "L2"
+      ],
+      "facelets": "UUUDUUDUUDUUDDDDDDRLLRLLFFFBBBLRRLRRBRRBFFRFFLLFBBFBBL"
+    },
+    {
+      "scramble": [
+        "U2",
+        "D2",
+        "B",
+        "F"
+      ],
+      "facelets": "LRLUUURLRLRLDDDRLRURDULDURDULDURDULDBFBBFBBFBFBFFBFFBF"
+    },
+    {
+      "scramble": [
+        "L2",
+        "U2",
+        "D2",
+        "U'",
+        "L"
+      ],
+      "facelets": "FDDFUULUURDUBDUBDURLBRLFRLFBBFRRRLLLDRRUFFUBFLLDBBDBFD"
+    },
+    {
+      "scramble": [
+        "U",
+        "F2",
+        "D",
+        "D",
+        "U2",
+        "B2"
+      ],
+      "facelets": "UUUUUUUUUDDDDDDDDDBBBRLRRRRFFFLRLLLLLLLFFFBBBRRRBBBFFF"
+    },
+    {
+      "scramble": [
+        "F2",
+        "F'",
+        "F'",
+        "B'",
+        "B",
+        "R",
+        "B2"
+      ],
+      "facelets": "BDDUUFUUFDDBDDBFUURLLRLLRLLRRLRRLRRLFFDFFDFFDBBUBBUBBU"
+    },
+    {
+      "scramble": [
+        "R'",
+        "F2",
+        "B",
+        "U'",
+        "F",
+        "D",
+        "F'",
+        "B"
+      ],
+      "facelets": "FDRRUDRUFBUBLDLDUBDDDBLRRBRLFUDRFLFLBLUUFLUFUFBLRBRDBF"
+    },
+    {
+      "scramble": [
+        "B2",
+        "F",
+        "L'",
+        "D2",
+        "U'",
+        "R'",
+        "F2",
+        "R",
+        "R"
+      ],
+      "facelets": "DUFDUFDUDUFUDDBRRUBBRLLFURFRULRRLRLLFBBLFBLDBDRLDBUBFF"
+    },
+    {
+      "scramble": [
+        "R2",
+        "B'",
+        "B2",
+        "B",
+        "U2",
+        "R2",
+        "F2",
+        "L",
+        "D",
+        "R'"
+      ],
+      "facelets": "FULFUBBDBBBFUDFUULRRRLLRFBURRBRRBLLUDFUDFULLDDFDDBDFLR"
+    },
+    {
+      "scramble": [
+        "R2",
+        "R'",
+        "U",
+        "F'",
+        "F2",
+        "F'",
+        "F2",
+        "L",
+        "D",
+        "L2",
+        "U"
+      ],
+      "facelets": "BDRDUUDUUBDDBDFLBFRFFFLLFLLLLULRRBRRLBBDFFDRRFBUUBUDRU"
+    },
+    {
+      "scramble": [
+        "L2",
+        "F",
+        "F'",
+        "F2",
+        "D'",
+        "F'",
+        "B",
+        "D2",
+        "F2",
+        "D2",
+        "U2",
+        "D'"
+      ],
+      "facelets": "FLLUUDFRRBDBRDLRULURUULDFFLULDDRURBBLBBRFFDBDFFRLBBUFD"
+    },
+    {
+      "scramble": [
+        "D2",
+        "B",
+        "D'",
+        "L2",
+        "B2",
+        "L2",
+        "U2",
+        "L'",
+        "L'",
+        "F'",
+        "U'",
+        "R",
+        "U'"
+      ],
+      "facelets": "RLFUUDLULBULUDFURRULDDLDLRDBBRBRFBLDFFURFLRBDUDBRBFFBF"
+    }
+  ]
+}
