@@ -418,10 +418,21 @@ body, html {
   margin-top: 4px;
   font-size: 0.7rem;
   color: var(--accent-rose);
+  white-space: pre-line;
 }
 
 .move-input-error:empty {
   display: none;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.action-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+  transform: none;
 }
 
 /* Solver Assistant Card */
@@ -790,6 +801,10 @@ body, html {
     bottom: 150px;
     right: 12px;
     width: 200px;
+  }
+  .quick-actions-bar {
+    flex-wrap: wrap;
+    justify-content: center;
   }
   .notation-deck {
     gap: 8px;
