@@ -1,9 +1,10 @@
+import numpy as np
 import pytest
 
 torch = pytest.importorskip("torch")
 
+from cube_rl.bfs import exact_table  # noqa: E402
 from cube_rl.engine import CubeEngine  # noqa: E402
-from cube_rl.exact2x2 import Exact2x2  # noqa: E402
 from cube_rl.heuristics import (  # noqa: E402
     compare_to_exact,
     exact_heuristic,
@@ -15,9 +16,13 @@ from cube_rl.pruning import rotation_perms  # noqa: E402
 from cube_rl.search import bwas, zero_heuristic  # noqa: E402
 
 
+def as_torch(states, distances):
+    return torch.as_tensor(states), torch.as_tensor(distances.astype(np.int64))
+
+
 @pytest.fixture(scope="module")
 def table():
-    return Exact2x2.load()
+    return exact_table("htm")
 
 
 @pytest.fixture(scope="module")
@@ -27,7 +32,7 @@ def engine():
 
 @pytest.fixture(scope="module")
 def sample(table):
-    return table.sample(10_000, torch.Generator().manual_seed(0))
+    return as_torch(*table.sample_uniform(10_000, np.random.default_rng(0)))
 
 
 # --- misplaced -------------------------------------------------------------------
@@ -66,11 +71,9 @@ def test_misplaced_only_tells_distances_apart_near_solved(engine, table):
     # every face is mixed and the estimate levels off near 1.7 whatever the true
     # distance, so on uniformly random states it carries almost no signal.
     h = misplaced_heuristic(engine)
-    generator = torch.Generator().manual_seed(5)
-    means = []
-    for d in range(12):
-        states, _ = table.sample(300, generator, distance=d)
-        means.append(h(states).mean().item())
+    states, distances = as_torch(*table.sample(300, np.random.default_rng(5)))
+    means = [h(engine.solved(1)).item()]
+    means += [h(states[distances == d]).mean().item() for d in range(1, 12)]
     assert means[0] == 0 and means[1] == 1
     assert means[0] < means[1] < means[2] < means[3]
     assert max(means[4:]) - min(means[4:]) < 0.3
@@ -81,7 +84,7 @@ def test_misplaced_only_tells_distances_apart_near_solved(engine, table):
 
 def test_search_with_exact_distances(engine, table):
     h = exact_heuristic(table)
-    states, distances = table.sample(20, torch.Generator().manual_seed(1))
+    states, distances = as_torch(*table.sample_uniform(20, np.random.default_rng(1)))
     for state, d in zip(states, distances.tolist()):
         # Every node on a shortest path ties on f = g + h. Ties go to the node
         # added first, so A* also expands the other equally short branches.

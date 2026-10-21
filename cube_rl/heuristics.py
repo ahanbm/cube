@@ -4,7 +4,7 @@ These are what a learned net gets compared against:
 
 - `zero_heuristic` (in search.py) knows nothing: BWAS becomes uniform-cost search.
 - `misplaced_heuristic` is a cheap hand-written estimate that never overestimates.
-- `exact_heuristic` is perfect, from the 2x2 table: the best any net could do.
+- `exact_heuristic` is perfect, from the 2x2 BFS table: the best any net could do.
 - `noisy_heuristic` adds fixed per-state Gaussian error to another heuristic, to
   imitate a trained net that is roughly right and sometimes wrong.
 
@@ -22,7 +22,7 @@ import torch.nn.functional as F
 
 from .encoding import NUM_COLOURS
 from .engine import CubeEngine
-from .exact2x2 import Exact2x2
+from .bfs import ExactTable
 from .search import Heuristic
 
 
@@ -52,11 +52,12 @@ def misplaced_heuristic(engine: CubeEngine) -> Heuristic:
     return heuristic
 
 
-def exact_heuristic(table: Exact2x2) -> Heuristic:
-    """Exact 2x2 distances: a perfect heuristic."""
+def exact_heuristic(table: ExactTable) -> Heuristic:
+    """Exact 2x2 distances (`bfs.exact_table()`): a perfect heuristic."""
 
     def heuristic(states: torch.Tensor) -> torch.Tensor:
-        return table.distance(states).float().to(states.device)
+        distances = table.distance(states.cpu().numpy())
+        return torch.as_tensor(distances, dtype=torch.float32, device=states.device)
 
     return heuristic
 
