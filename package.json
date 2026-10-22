@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "server": "python server.py",
     "build": "vite build",
     "preview": "vite preview"
   },

@@ -801,3 +801,175 @@ body, html {
     font-size: 0.85rem;
   }
 }
+
+/* ==========================================================================
+   AI Neural Solver Enhancements
+   ========================================================================== */
+
+/* Header AI Status Pill */
+.ai-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.65rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  padding: 3px 9px;
+  background: rgba(139, 92, 246, 0.12);
+  color: var(--accent-purple);
+  border: 1px solid rgba(139, 92, 246, 0.3);
+  border-radius: 12px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.ai-status-pill:hover {
+  background: rgba(139, 92, 246, 0.22);
+  border-color: rgba(139, 92, 246, 0.5);
+  box-shadow: 0 0 12px rgba(139, 92, 246, 0.3);
+}
+
+.ai-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #f59e0b; /* Amber = connecting */
+  box-shadow: 0 0 6px #f59e0b;
+  transition: background 0.3s ease, box-shadow 0.3s ease;
+}
+
+.ai-status-pill.online {
+  background: rgba(16, 185, 129, 0.12);
+  color: #34d399;
+  border-color: rgba(16, 185, 129, 0.35);
+}
+
+.ai-status-pill.online .ai-status-dot {
+  background: #10b981;
+  box-shadow: 0 0 8px #10b981;
+}
+
+.ai-status-pill.offline {
+  background: rgba(244, 63, 94, 0.1);
+  color: #fb7185;
+  border-color: rgba(244, 63, 94, 0.25);
+}
+
+.ai-status-pill.offline .ai-status-dot {
+  background: #f43f5e;
+  box-shadow: 0 0 6px #f43f5e;
+}
+
+/* Live AI Heuristic Pill in 2D Net Card */
+.live-ai-pill {
+  font-size: 0.68rem;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  padding: 2px 7px;
+  background: rgba(139, 92, 246, 0.15);
+  color: #c084fc;
+  border: 1px solid rgba(139, 92, 246, 0.3);
+  border-radius: 6px;
+  transition: all 0.2s ease;
+}
+
+.live-ai-pill.updating {
+  box-shadow: 0 0 8px rgba(192, 132, 252, 0.5);
+  color: #ffffff;
+}
+
+/* Solve with AI Button */
+.btn-solve-ai {
+  background: linear-gradient(135deg, #8b5cf6 0%, #d946ef 100%);
+  color: #ffffff;
+  font-weight: 700;
+  box-shadow: 0 0 16px rgba(139, 92, 246, 0.4);
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-solve-ai:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 0 24px rgba(217, 70, 239, 0.65);
+}
+
+.btn-solve-ai::after {
+  content: '';
+  position: absolute;
+  top: -50%;
+  left: -50%;
+  width: 200%;
+  height: 200%;
+  background: linear-gradient(
+    60deg,
+    transparent 30%,
+    rgba(255, 255, 255, 0.22) 50%,
+    transparent 70%
+  );
+  transform: rotate(30deg);
+  animation: shine 4s infinite;
+  pointer-events: none;
+}
+
+@keyframes shine {
+  0% { transform: translateX(-100%) rotate(30deg); }
+  20%, 100% { transform: translateX(100%) rotate(30deg); }
+}
+
+/* Scramble Preset Selector */
+.scramble-group {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.scramble-depth-select {
+  background: rgba(18, 20, 29, 0.9);
+  color: var(--text-secondary);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md);
+  padding: 0 8px;
+  font-size: 0.72rem;
+  font-family: var(--font-main);
+  outline: none;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.scramble-depth-select:hover {
+  border-color: var(--accent-cyan);
+  color: var(--text-primary);
+}
+
+/* AI Solver Metadata inside Solver Card */
+.solver-ai-meta {
+  background: rgba(139, 92, 246, 0.08);
+  border: 1px solid rgba(139, 92, 246, 0.25);
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+  margin-bottom: 4px;
+}
+
+.ai-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.ai-badge-sm {
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: linear-gradient(135deg, #8b5cf6, #d946ef);
+  color: #fff;
+  letter-spacing: 0.02em;
+}
+
+.ai-meta-tag {
+  font-size: 0.7rem;
+  font-family: var(--font-mono);
+  color: #c084fc;
+}

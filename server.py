@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""REST API server for the AI Rubik's Cube Solver.
+
+Provides endpoints for solving arbitrary cube states and evaluating distance heuristics
+using the DAVI trained model checkpoint (runs/3x3-l40-120k/checkpoint.pt).
+"""
+
+import os
+import sys
+from pathlib import Path
+from flask import Flask, request, jsonify
+
+# Add repository root to pythonpath
+repo_root = Path(__file__).resolve().parent
+if str(repo_root) not in sys.path:
+    sys.path.insert(0, str(repo_root))
+
+from cube_rl.solver import CubeSolver
+
+app = Flask(__name__)
+
+# Simple CORS support
+@app.after_request
+def add_cors_headers(response):
+    response.headers["Access-Control-Allow-Origin"] = "*"
+    response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+    response.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization"
+    return response
+
+
+# Load model on startup
+CHECKPOINT_PATH = os.environ.get("CUBE_CHECKPOINT", "runs/3x3-l40-120k/checkpoint.pt")
+DEVICE = os.environ.get("CUBE_DEVICE", "cpu")
+
+print(f"Loading CubeSolver from {CHECKPOINT_PATH} on {DEVICE}...")
+solver = CubeSolver.get_instance(CHECKPOINT_PATH, device=DEVICE)
+print("CubeSolver loaded and ready!")
+
+
+@app.route("/api/status", methods=["GET"])
+def get_status():
+    """Health check and model metadata."""
+    return jsonify({
+        "status": "online",
+        "checkpoint": str(solver.checkpoint_path),
+        "iterations": solver.trainer.iteration,
+        "target_updates": solver.trainer.target_updates,
+        "device": str(solver.device),
+        "num_stickers": solver.engine.num_stickers,
+        "num_moves": solver.engine.num_moves,
+    })
+
+
+@app.route("/api/evaluate", methods=["POST", "OPTIONS"])
+def evaluate():
+    """Predict heuristic cost-to-go for a 54-integer facelet state."""
+    if request.method == "OPTIONS":
+        return "", 204
+
+    data = request.get_json(force=True, silent=True) or {}
+    facelets = data.get("facelets")
+    if not facelets or len(facelets) != 54:
+        return jsonify({"error": "Invalid input: 'facelets' must be a list of 54 color integers (0-5)."}), 400
+
+    try:
+        cost = solver.evaluate(facelets)
+        return jsonify({
+            "success": True,
+            "predicted_cost": round(cost, 2),
+        })
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route("/api/solve", methods=["POST", "OPTIONS"])
+def solve():
+    """Solve cube state and return sequence of moves."""
+    if request.method == "OPTIONS":
+        return "", 204
+
+    data = request.get_json(force=True, silent=True) or {}
+    facelets = data.get("facelets")
+    moves_history = data.get("moves")
+
+    state = None
+    if facelets:
+        if len(facelets) != 54:
+            return jsonify({"error": "Invalid 'facelets': must have exactly 54 color IDs (0-5)."}), 400
+        state = facelets
+    elif moves_history is not None:
+        # Generate state from sequence of moves starting from solved
+        state_tensor = solver.engine.apply_sequence(solver.engine.solved(), moves_history)
+        state = state_tensor[0].cpu().numpy().tolist()
+    else:
+        return jsonify({"error": "Missing input: provide 'facelets' (54 ints) or 'moves' list."}), 400
+
+    method = data.get("method", "auto")
+    max_steps = int(data.get("max_steps", 35))
+    weight = float(data.get("weight", 1.2))
+    max_expansions = int(data.get("max_expansions", 1500))
+
+    try:
+        result = solver.solve(
+            state,
+            method=method,
+            max_steps=max_steps,
+            weight=weight,
+            max_expansions=max_expansions,
+        )
+        return jsonify(result)
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT", 5001))
+    print(f"Starting Rubik's AI Solver Server on http://127.0.0.1:{port}...")
+    app.run(host="127.0.0.1", port=port, debug=False)
