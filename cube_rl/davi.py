@@ -1,0 +1,353 @@
+"""Deep Approximate Value Iteration (DAVI), as in DeepCubeA.
+
+Each iteration:
+  1. scramble a batch of solved cubes by uniform random depths in [1, K]
+  2. target y(s) = 0 if s is solved, else min over moves a of 1 + J_target(a(s)),
+     with J_target forced to 0 on solved successors
+  3. regress the online net J onto y with MSE
+
+Every `update_check_interval` iterations the frozen target net is replaced by the
+online net, but only if the fit since the last check is good enough. Each
+replacement is one sweep of value iteration, so the learned horizon grows by
+about one move per target update: a 2x2 (max distance 11) needs at least that
+many updates before its deepest states are valued right.
+
+"Good enough" is DeepCubeA's absolute rule by default: mean MSE below
+`update_threshold`. That gets harder to meet as values grow, and stalled a first
+2x2 run at 7 updates. Setting `update_rel_threshold` replaces it with
+RMSE / mean target, a tolerance that scales with the size of the values.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import os
+import time
+from dataclasses import asdict, dataclass, field, fields
+from pathlib import Path
+
+import torch
+import torch.nn.functional as F
+
+from .encoding import input_dim, one_hot
+from .engine import CubeEngine
+from .model import CostToGoNet
+
+
+@dataclass
+class DaviConfig:
+    n: int = 2
+    tokens: tuple[str, ...] | None = None   # default: the full standard move set
+    device: str | None = None               # default: cuda -> mps -> cpu
+    seed: int = 0
+
+    batch_size: int = 10_000
+    max_scramble: int = 15                  # K; 2x2 max distance is 11 (HTM)
+    target_chunk: int = 0                   # states per target forward pass; 0 = whole batch
+
+    hidden1: int = 1000
+    hidden2: int = 500
+    num_blocks: int = 2
+
+    iterations: int = 5_000
+    lr: float = 1e-3
+    lr_decay: float = 0.9999993             # per iteration, as in DeepCubeA
+
+    update_check_interval: int = 200
+    update_threshold: float = 0.05                 # absolute mean MSE, as in DeepCubeA
+    update_rel_threshold: float | None = field(    # if set, replaces the absolute rule:
+        default=None, metadata={"type": float}     # sync when RMSE / mean target is below it
+    )
+
+    log_interval: int = 50
+    eval_interval: int = 500                # 0 disables periodic evaluation
+    eval_per_depth: int = 100
+    checkpoint_interval: int = 1_000        # 0 disables periodic checkpoints
+    run_dir: str = "runs/davi"
+
+    def __post_init__(self):
+        if self.tokens is not None:
+            self.tokens = tuple(self.tokens)
+
+
+@torch.no_grad()
+def compute_targets(engine: CubeEngine, net, states: torch.Tensor, chunk: int = 0) -> torch.Tensor:
+    """One-step Bellman targets, (B,). `net` is evaluated in eval mode.
+
+    Network outputs are clamped at zero: cost-to-go cannot be negative, and an
+    untrained net would otherwise push early targets below one move.
+    """
+    was_training = net.training
+    net.eval()
+    try:
+        chunk = chunk or states.shape[0]
+        targets = []
+        for start in range(0, states.shape[0], chunk):
+            batch = states[start:start + chunk]
+            successors = engine.expand(batch)
+            b, m, s = successors.shape
+            costs = net(one_hot(successors.reshape(b * m, s))).view(b, m).clamp_min(0)
+            costs = costs.masked_fill(engine.is_goal(successors), 0.0)
+            y = (1.0 + costs.min(dim=1).values).masked_fill(engine.is_goal(batch), 0.0)
+            targets.append(y)
+        return torch.cat(targets)
+    finally:
+        net.train(was_training)
+
+
+@torch.no_grad()
+def greedy_solve(engine: CubeEngine, net, states: torch.Tensor, max_steps: int):
+    """Follow argmin cost-to-go from each state. Returns (solved, steps), both (B,).
+
+    A sanity check that the heuristic carries usable signal, not the real solver —
+    that is Batch Weighted A*. Greedy descent can cycle; a cycle counts as a failure.
+    """
+    was_training = net.training
+    net.eval()
+    try:
+        states = states.clone()
+        solved = engine.is_goal(states)
+        steps = torch.zeros(states.shape[0], dtype=torch.long, device=states.device)
+        for _ in range(max_steps):
+            active = (~solved).nonzero().squeeze(1)
+            if active.numel() == 0:
+                break
+            successors = engine.expand(states[active])
+            b, m, s = successors.shape
+            costs = net(one_hot(successors.reshape(b * m, s))).view(b, m)
+            costs = costs.masked_fill(engine.is_goal(successors), float("-inf"))
+            chosen = successors[torch.arange(b, device=states.device), costs.argmin(dim=1)]
+            states[active] = chosen
+            steps[active] += 1
+            solved[active] = engine.is_goal(chosen)
+        return solved, steps
+    finally:
+        net.train(was_training)
+
+
+class DaviTrainer:
+    def __init__(self, config: DaviConfig):
+        self.config = config
+        torch.manual_seed(config.seed)
+
+        self.engine = CubeEngine(config.n, tokens=config.tokens, device=config.device)
+        self.device = self.engine.device
+
+        self.net = CostToGoNet(
+            input_dim(self.engine.num_stickers), config.hidden1, config.hidden2, config.num_blocks
+        ).to(self.device)
+        self.target_net = copy.deepcopy(self.net).eval()
+        for p in self.target_net.parameters():
+            p.requires_grad_(False)
+
+        self.optimizer = torch.optim.Adam(self.net.parameters(), lr=config.lr)
+        self.scheduler = torch.optim.lr_scheduler.ExponentialLR(self.optimizer, gamma=config.lr_decay)
+        self.generator = torch.Generator().manual_seed(config.seed)
+
+        self.iteration = 0
+        self.target_updates = 0
+        self._check_sum = torch.zeros((), device=self.device)
+        self._check_target_sum = torch.zeros((), device=self.device)
+        self._check_count = 0
+
+        self.eval_states, self.eval_depths = self._build_eval_set()
+
+    def _build_eval_set(self):
+        """Fixed states at each exact scramble depth, drawn from a separate RNG stream."""
+        generator = torch.Generator().manual_seed(self.config.seed + 10_000)
+        states, depths = [], []
+        for depth in range(1, self.config.max_scramble + 1):
+            s, d = self.engine.random_scrambles(
+                self.config.eval_per_depth, depth, min_depth=depth, generator=generator
+            )
+            states.append(s)
+            depths.append(d)
+        return torch.cat(states), torch.cat(depths)
+
+    @property
+    def run_dir(self) -> Path:
+        return Path(self.config.run_dir)
+
+    def step(self) -> tuple[torch.Tensor, torch.Tensor]:
+        """One DAVI iteration. Returns (loss, mean target), both still on the device."""
+        states, _ = self.engine.random_scrambles(
+            self.config.batch_size, self.config.max_scramble, min_depth=1, generator=self.generator
+        )
+        targets = compute_targets(self.engine, self.target_net, states, self.config.target_chunk)
+
+        self.net.train()
+        loss = F.mse_loss(self.net(one_hot(states)), targets)
+        self.optimizer.zero_grad(set_to_none=True)
+        loss.backward()
+        self.optimizer.step()
+        self.scheduler.step()
+        self.iteration += 1
+
+        loss, mean_target = loss.detach(), targets.mean()
+        self._check_sum += loss
+        self._check_target_sum += mean_target
+        self._check_count += 1
+        return loss, mean_target
+
+    def maybe_update_target(self) -> dict | None:
+        if self.iteration % self.config.update_check_interval != 0:
+            return None
+        mean_loss = (self._check_sum / self._check_count).item()
+        mean_target = (self._check_target_sum / self._check_count).item()
+        relative_error = mean_loss ** 0.5 / max(mean_target, 1e-8)
+
+        if self.config.update_rel_threshold is not None:
+            updated = relative_error < self.config.update_rel_threshold
+        else:
+            updated = mean_loss < self.config.update_threshold
+        if updated:
+            self.target_net.load_state_dict(self.net.state_dict())
+            self.target_updates += 1
+
+        self._check_sum.zero_()
+        self._check_target_sum.zero_()
+        self._check_count = 0
+        return {"check_loss": mean_loss, "mean_target": mean_target,
+                "relative_error": relative_error, "updated": updated}
+
+    @torch.no_grad()
+    def evaluate(self) -> dict:
+        """Mean predicted cost-to-go and greedy solve rate at each scramble depth."""
+        was_training = self.net.training
+        self.net.eval()
+        predicted = self.net(one_hot(self.eval_states))
+        self.net.train(was_training)
+
+        solved, steps = greedy_solve(
+            self.engine, self.net, self.eval_states, max_steps=2 * self.config.max_scramble
+        )
+
+        report = {"depth": [], "mean_cost_to_go": [], "greedy_solved": [], "greedy_steps": []}
+        for depth in range(1, self.config.max_scramble + 1):
+            mask = self.eval_depths == depth
+            hit = solved[mask]
+            report["depth"].append(depth)
+            report["mean_cost_to_go"].append(round(predicted[mask].mean().item(), 3))
+            report["greedy_solved"].append(round(hit.float().mean().item(), 3))
+            report["greedy_steps"].append(
+                round(steps[mask][hit].float().mean().item(), 2) if hit.any() else None
+            )
+        report["overall_solved"] = round(solved.float().mean().item(), 3)
+        return report
+
+    def train(self, iterations: int | None = None, echo=print) -> None:
+        total = iterations if iterations is not None else self.config.iterations
+        self.run_dir.mkdir(parents=True, exist_ok=True)
+        (self.run_dir / "config.json").write_text(json.dumps(asdict(self.config), indent=2))
+        echo(f"training N={self.config.n} on {self.device} with {self.engine.num_moves} moves, "
+             f"iterations {self.iteration} -> {total}")
+
+        log_sum = torch.zeros((), device=self.device)
+        log_target_sum = torch.zeros((), device=self.device)
+        log_count = 0
+        window_start = time.perf_counter()
+
+        with open(self.run_dir / "log.jsonl", "a") as log:
+            def write(record):
+                log.write(json.dumps(record) + "\n")
+                log.flush()
+
+            while self.iteration < total:
+                loss, mean_target = self.step()
+                log_sum += loss
+                log_target_sum += mean_target
+                log_count += 1
+
+                check = self.maybe_update_target()
+                if check is not None:
+                    write({"iteration": self.iteration, "target_check": check,
+                           "target_updates": self.target_updates})
+
+                if self.iteration % self.config.log_interval == 0 or self.iteration == total:
+                    elapsed = time.perf_counter() - window_start
+                    record = {
+                        "iteration": self.iteration,
+                        "loss": (log_sum / log_count).item(),
+                        "mean_target": (log_target_sum / log_count).item(),
+                        "lr": self.scheduler.get_last_lr()[0],
+                        "target_updates": self.target_updates,
+                        "states_per_sec": round(log_count * self.config.batch_size / elapsed),
+                    }
+                    write(record)
+                    echo(f"it {record['iteration']:>6}  loss {record['loss']:.4f}  "
+                         f"target updates {record['target_updates']:>3}  "
+                         f"{record['states_per_sec']:>7} states/s")
+                    log_sum.zero_()
+                    log_target_sum.zero_()
+                    log_count = 0
+                    window_start = time.perf_counter()
+
+                if self.config.eval_interval and (
+                    self.iteration % self.config.eval_interval == 0 or self.iteration == total
+                ):
+                    report = self.evaluate()
+                    write({"iteration": self.iteration, "eval": report})
+                    echo(f"  eval  greedy solved {report['overall_solved']:.1%}  "
+                         f"cost-to-go by depth {report['mean_cost_to_go']}")
+
+                if self.config.checkpoint_interval and (
+                    self.iteration % self.config.checkpoint_interval == 0
+                ):
+                    self.save_checkpoint()
+
+        self.save_checkpoint()
+
+    def save_checkpoint(self, path: str | Path | None = None) -> Path:
+        path = Path(path) if path else self.run_dir / "checkpoint.pt"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        state = {
+            "config": asdict(self.config),
+            "iteration": self.iteration,
+            "target_updates": self.target_updates,
+            "check_sum": self._check_sum.item(),
+            "check_target_sum": self._check_target_sum.item(),
+            "check_count": self._check_count,
+            "net": self.net.state_dict(),
+            "target_net": self.target_net.state_dict(),
+            "optimizer": self.optimizer.state_dict(),
+            "scheduler": self.scheduler.state_dict(),
+            "generator": self.generator.get_state(),
+        }
+        tmp = path.with_suffix(".tmp")
+        torch.save(state, tmp)
+        os.replace(tmp, path)
+        return path
+
+    RESUMABLE_OVERRIDES = frozenset(
+        {"iterations", "device", "log_interval", "eval_interval", "checkpoint_interval", "run_dir"}
+    )
+
+    @classmethod
+    def from_checkpoint(cls, path: str | Path, **overrides) -> "DaviTrainer":
+        """Resume a run. Only settings that cannot change what was learned may be overridden."""
+        illegal = set(overrides) - cls.RESUMABLE_OVERRIDES
+        if illegal:
+            raise ValueError(f"cannot override {sorted(illegal)} when resuming; "
+                             f"allowed: {sorted(cls.RESUMABLE_OVERRIDES)}")
+
+        state = torch.load(path, map_location="cpu")
+        # Fields added since the checkpoint was written fall back to their defaults,
+        # which are chosen to reproduce the behaviour from before they existed.
+        known = {f.name for f in fields(DaviConfig)}
+        saved = {k: v for k, v in state["config"].items() if k in known}
+        trainer = cls(DaviConfig(**{**saved, **overrides}))
+
+        trainer.net.load_state_dict(state["net"])
+        trainer.target_net.load_state_dict(state["target_net"])
+        trainer.optimizer.load_state_dict(state["optimizer"])
+        trainer.scheduler.load_state_dict(state["scheduler"])
+        trainer.generator.set_state(state["generator"])
+        trainer.iteration = state["iteration"]
+        trainer.target_updates = state["target_updates"]
+        trainer._check_sum.fill_(state["check_sum"])
+        # Checkpoints from the first 2x2 run predate this field; that run uses the
+        # absolute rule, which never reads it.
+        trainer._check_target_sum.fill_(state.get("check_target_sum", 0.0))
+        trainer._check_count = state["check_count"]
+        return trainer
