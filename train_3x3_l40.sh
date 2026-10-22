@@ -43,11 +43,27 @@ for arg in "$@"; do
     esac
 done
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# Locate python: prefer active virtualenv, then local .venv, then PATH
+if [ -n "${VIRTUAL_ENV:-}" ] && [ -x "${VIRTUAL_ENV}/bin/python" ]; then
+    PYTHON="${VIRTUAL_ENV}/bin/python"
+elif [ -x "${SCRIPT_DIR}/.venv/bin/python" ]; then
+    PYTHON="${SCRIPT_DIR}/.venv/bin/python"
+elif command -v python &>/dev/null; then
+    PYTHON="python"
+elif command -v python3 &>/dev/null; then
+    PYTHON="python3"
+else
+    echo "Error: Python executable not found. Please run ./setup.sh first." >&2
+    exit 1
+fi
+
 mkdir -p "$RUN_DIR"
 LOG_FILE="${RUN_DIR}/train.log"
 
 CMD=(
-    python -u -m cube_rl.train
+    "$PYTHON" -u -m cube_rl.train
     --n 3
     --iterations "$ITERATIONS"
     --max-scramble "$MAX_SCRAMBLE"
