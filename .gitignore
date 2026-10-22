@@ -10,3 +10,5 @@ __pycache__/
 cube_rl/data/
 *.pt
 *.pth
+# CayleyPy's small test-state files, needed by cube_rl/cayley.py
+!cube_rl/cayley_data/*.pt
