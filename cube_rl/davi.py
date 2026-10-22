@@ -41,6 +41,7 @@ class DaviConfig:
     tokens: tuple[str, ...] | None = None   # default: the full standard move set
     device: str | None = None               # default: cuda -> mps -> cpu
     seed: int = 0
+    matmul_precision: str = "high"          # for CUDA/Tensor Cores: "highest", "high" (TF32), or "medium"
 
     batch_size: int = 10_000
     max_scramble: int = 15                  # K; 2x2 max distance is 11 (HTM)
@@ -133,6 +134,10 @@ class DaviTrainer:
 
         self.engine = CubeEngine(config.n, tokens=config.tokens, device=config.device)
         self.device = self.engine.device
+
+        if self.device.type == "cuda" and self.config.matmul_precision:
+            if hasattr(torch, "set_float32_matmul_precision"):
+                torch.set_float32_matmul_precision(self.config.matmul_precision)
 
         self.net = CostToGoNet(
             input_dim(self.engine.num_stickers), config.hidden1, config.hidden2, config.num_blocks
@@ -320,7 +325,15 @@ class DaviTrainer:
         return path
 
     RESUMABLE_OVERRIDES = frozenset(
-        {"iterations", "device", "log_interval", "eval_interval", "checkpoint_interval", "run_dir"}
+        {
+            "iterations",
+            "device",
+            "log_interval",
+            "eval_interval",
+            "checkpoint_interval",
+            "run_dir",
+            "matmul_precision",
+        }
     )
 
     @classmethod
