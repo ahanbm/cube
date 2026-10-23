@@ -1,7 +1,7 @@
 import { COLOR_THEMES } from '../engine/constants.js';
 
 /**
- * Renders an unfolded 2D representation of the 3x3x3 Rubik's Cube
+ * Renders an unfolded 2D representation of the cube (3x3 or 2x2)
  * Layout:
  *        [ U ]
  *  [ L ] [ F ] [ R ] [ B ]
@@ -75,7 +75,8 @@ export class Net2DRenderer {
     const layout = this.getFacePositions();
     const { faceSize } = layout;
 
-    const stickerSize = (faceSize - 8) / 3;
+    const n = this.cubeState.size;
+    const stickerSize = (faceSize - 8) / n;
     const gap = 2;
 
     const faces = ['U', 'L', 'F', 'R', 'B', 'D'];
@@ -103,10 +104,10 @@ export class Net2DRenderer {
       this.ctx.textBaseline = 'middle';
       this.ctx.fillText(faceKey, pos.x + faceSize / 2, pos.y + faceSize / 2);
 
-      // Draw 3x3 stickers
-      for (let row = 0; row < 3; row++) {
-        for (let col = 0; col < 3; col++) {
-          const idx = row * 3 + col;
+      // Draw n x n stickers
+      for (let row = 0; row < n; row++) {
+        for (let col = 0; col < n; col++) {
+          const idx = row * n + col;
           const colorName = stickers[idx];
           const colorHex = theme[colorName] || 0x888888;
           const sx = pos.x + 4 + col * stickerSize + (col > 0 ? gap : 0);

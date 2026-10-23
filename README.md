@@ -86,3 +86,13 @@ npm run dev
 npm run build
 ```
 Access the simulator in your browser at `http://localhost:3000/`.
+
+### 2×2 solver
+
+Choose **2×2**, then **Solve** asks the Python solver (Batch Weighted A* with the
+trained 2×2 network) for a solution and shows its moves and search time; **Play
+Solution** animates it. Run the solver next to `npm run dev`, from the repo root,
+with the checkpoint at `runs/2x2-rel08/checkpoint.pt`:
+```bash
+python -m cube_rl.serve
+```

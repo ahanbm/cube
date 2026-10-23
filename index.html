@@ -126,6 +126,16 @@
         </div>
       </div>
 
+      <!-- 2x2 Search Solution Card -->
+      <div class="glass-card" id="search-card" hidden>
+        <div class="card-title">
+          <span id="search-title">Solution</span>
+          <span class="solver-phase" id="search-time"></span>
+        </div>
+        <div class="history-list" id="search-moves"></div>
+        <div class="move-input-error" id="search-error" role="alert"></div>
+      </div>
+
       <!-- Move History Card -->
       <div class="glass-card history-container">
         <div class="card-title">
@@ -157,6 +167,11 @@
     <main class="bottom-deck">
       <!-- Quick Action Buttons -->
       <div class="quick-actions-bar">
+        <div class="modifier-toggle" id="size-toggle" title="Cube size">
+          <button class="mod-btn active" data-size="3">3×3</button>
+          <button class="mod-btn" data-size="2">2×2</button>
+        </div>
+
         <button class="action-btn btn-scramble" id="btn-scramble" title="Generate random WCA scramble">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
             <polyline points="16 3 21 3 21 8"></polyline>
@@ -172,7 +187,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
             <polygon points="5 3 19 12 5 21 5 3"></polygon>
           </svg>
-          Solve
+          <span id="btn-solve-label">Solve</span>
         </button>
 
         <button class="action-btn btn-reset" id="btn-reset" title="Reset cube to solved state">
@@ -205,10 +220,10 @@
           <button class="move-btn" data-base="B" id="btn-move-b" title="Back face">B</button>
         </div>
 
-        <div class="notation-divider"></div>
+        <div class="notation-divider slice-moves"></div>
 
         <!-- Slices & Whole Cube Rotations -->
-        <div class="notation-group">
+        <div class="notation-group slice-moves">
           <button class="move-btn" data-base="M" id="btn-move-m" title="Middle slice">M</button>
           <button class="move-btn" data-base="E" id="btn-move-e" title="Equator slice">E</button>
           <button class="move-btn" data-base="S" id="btn-move-s" title="Standing slice">S</button>

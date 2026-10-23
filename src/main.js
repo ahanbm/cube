@@ -7,6 +7,10 @@ import { getSolutionMoves, groupSolutionSteps } from './engine/solver.js';
 import { sounds } from './audio/soundEffects.js';
 import { COLOR_THEMES, MOVE_DEFS } from './engine/constants.js';
 
+// Face order of the Python engine's sticker array (cube_rl/coords.py)
+const FACE_ORDER = ['U', 'D', 'L', 'R', 'F', 'B'];
+const SOLVER_DOWN = "Can't reach the solver. Start it with:\npython -m cube_rl.serve";
+
 // Typographic primes are what you get when copying algorithms from most websites.
 export function parseMoveList(text) {
   const moves = text.replace(/[’′‘`]/g, "'").trim().split(/\s+/).filter(Boolean);
@@ -32,6 +36,9 @@ class RubiksApp {
     this.solutionIndex = 0;
     this.isAutoSolving = false;
     this.autoSolveInterval = null;
+
+    // 2x2 search solution: { moves, facelets, played }, see searchForSolution()
+    this.searchSolution = null;
 
     this.initRenderers();
     this.initUI();
@@ -148,6 +155,7 @@ class RubiksApp {
 
   updateNet() {
     this.netRenderer.render();
+    this.syncSearchSolution();
   }
 
   updateHistoryUI() {
@@ -176,8 +184,18 @@ class RubiksApp {
   }
 
   initUI() {
+    // Cube size toggle (3x3 / 2x2)
+    const sizeButtons = document.querySelectorAll('#size-toggle .mod-btn');
+    sizeButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (this.renderer.isAnimating) return;
+        sizeButtons.forEach(b => b.classList.toggle('active', b === btn));
+        this.setCubeSize(Number(btn.dataset.size));
+      });
+    });
+
     // Notation modifier buttons
-    const modButtons = document.querySelectorAll('.mod-btn');
+    const modButtons = document.querySelectorAll('#modifier-toggle .mod-btn');
     modButtons.forEach(btn => {
       btn.addEventListener('click', () => {
         modButtons.forEach(b => b.classList.remove('active'));
@@ -217,9 +235,16 @@ class RubiksApp {
       this.performScramble();
     });
 
-    // Solve button
+    // Solve button: the 3x3 opens the assistant; the 2x2 asks the search solver,
+    // then turns into "Play Solution"
     document.getElementById('btn-solve').addEventListener('click', () => {
-      this.openSolverAssistant();
+      if (this.cubeState.size === 3) {
+        this.openSolverAssistant();
+      } else if (this.searchSolution && !this.searchSolution.played) {
+        this.playSearchSolution();
+      } else {
+        this.searchForSolution();
+      }
     });
 
     // Reset button
@@ -322,7 +347,15 @@ class RubiksApp {
   performScramble() {
     this.closeSolverAssistant();
     sounds.playWhoosh();
-    this.playMoves(generateScramble(21));
+    this.playMoves(generateScramble(this.cubeState.size === 2 ? 11 : 21));
+  }
+
+  setCubeSize(size) {
+    this.cubeState.setSize(size);
+    // a 2x2 has no middle layers to turn
+    document.querySelectorAll('.slice-moves').forEach(el => { el.hidden = size === 2; });
+    this.renderer.buildCube();
+    this.resetCube();
   }
 
   resetCube() {
@@ -331,6 +364,84 @@ class RubiksApp {
     this.updateNet();
     this.updateHistoryUI();
     this.resetTimer();
+  }
+
+  faceletString() {
+    const facelets = this.cubeState.getFacelets();
+    return FACE_ORDER.map(face => facelets[face].join('')).join('');
+  }
+
+  setSolveLabel(text, busy = false) {
+    document.getElementById('btn-solve-label').textContent = text;
+    document.getElementById('btn-solve').disabled = busy;
+  }
+
+  // Ask the Python solver (BWAS with the trained 2x2 net) for a solution
+  async searchForSolution() {
+    if (this.cubeState.isSolved()) {
+      alert('Cube is already solved!');
+      return;
+    }
+    const facelets = this.faceletString();
+    this.setSolveLabel('Solving…', true);
+    try {
+      const res = await fetch('/api/solve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ facelets })
+      });
+      const data = await res.json().catch(() => ({ error: SOLVER_DOWN }));
+      if (!res.ok) throw new Error(data.error || SOLVER_DOWN);
+      if (this.faceletString() !== facelets) {
+        this.setSolveLabel('Solve'); // the cube was turned while solving
+        return;
+      }
+      this.searchSolution = { moves: data.moves, facelets, played: false };
+      this.showSearchCard('Solution', `${data.moves.length} moves · ${data.seconds.toFixed(3)} s`, data.moves);
+      this.setSolveLabel('Play Solution');
+    } catch (err) {
+      this.showSearchCard('Solver', '', [], err instanceof TypeError ? SOLVER_DOWN : err.message);
+      this.setSolveLabel('Solve');
+    }
+  }
+
+  playSearchSolution() {
+    const solution = this.searchSolution;
+    const chips = document.getElementById('search-moves').children;
+    solution.played = true;
+    this.setSolveLabel('Playing…', true);
+    solution.moves.forEach((move, i) => {
+      this.renderer.queueMove(move, () => {
+        if (this.searchSolution !== solution) return;
+        solution.facelets = this.faceletString(); // keeps the card while it plays
+        chips[i - 1]?.classList.remove('latest');
+        chips[i].classList.add('latest');
+        if (i === solution.moves.length - 1) this.setSolveLabel('Solve');
+      });
+    });
+  }
+
+  showSearchCard(title, time, moves, error = '') {
+    document.getElementById('search-title').textContent = title;
+    document.getElementById('search-time').textContent = time;
+    document.getElementById('search-moves').replaceChildren(...moves.map(move => {
+      const chip = document.createElement('span');
+      chip.className = 'history-move';
+      chip.textContent = move;
+      return chip;
+    }));
+    document.getElementById('search-error').textContent = error;
+    document.getElementById('search-card').hidden = false;
+  }
+
+  // A solution (or error) only fits the cube it was shown for; any change drops it
+  syncSearchSolution() {
+    if (this.searchSolution?.facelets === this.faceletString()) return;
+    document.getElementById('search-card').hidden = true;
+    if (this.searchSolution) {
+      this.searchSolution = null;
+      this.setSolveLabel('Solve');
+    }
   }
 
   openSolverAssistant() {
@@ -555,7 +666,9 @@ class RubiksApp {
       // Singmaster Face Turns
       const key = e.key.toUpperCase();
       const isShift = e.shiftKey;
-      const validFaces = ['U', 'D', 'L', 'R', 'F', 'B', 'M', 'E', 'S'];
+      const validFaces = this.cubeState.size === 2
+        ? ['U', 'D', 'L', 'R', 'F', 'B']
+        : ['U', 'D', 'L', 'R', 'F', 'B', 'M', 'E', 'S'];
 
       if (validFaces.includes(key)) {
         const move = isShift ? key + "'" : key;
