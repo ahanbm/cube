@@ -140,6 +140,16 @@
         </div>
       </div>
 
+      <!-- 2x2 Search Solution Card -->
+      <div class="glass-card" id="search-card" hidden>
+        <div class="card-title">
+          <span id="search-title">Solution</span>
+          <span class="solver-phase" id="search-time"></span>
+        </div>
+        <div class="history-list" id="search-moves"></div>
+        <div class="move-input-error" id="search-error" role="alert"></div>
+      </div>
+
       <!-- Move History Card -->
       <div class="glass-card history-container">
         <div class="card-title">
@@ -171,6 +181,11 @@
     <main class="bottom-deck">
       <!-- Quick Action Buttons -->
       <div class="quick-actions-bar">
+        <div class="modifier-toggle" id="size-toggle" title="Cube size">
+          <button class="mod-btn active" data-size="3">3×3</button>
+          <button class="mod-btn" data-size="2">2×2</button>
+        </div>
+
         <div class="scramble-group">
           <button class="action-btn btn-scramble" id="btn-scramble" title="Generate scramble">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
@@ -182,7 +197,7 @@
             </svg>
             Scramble
           </button>
-          <select class="scramble-depth-select" id="select-scramble-depth" title="Scramble Depth Preset">
+          <select class="scramble-depth-select size-3-only" id="select-scramble-depth" title="Scramble Depth Preset">
             <option value="21">WCA (21)</option>
             <option value="3">AI Depth 3</option>
             <option value="5">AI Depth 5</option>
@@ -191,19 +206,19 @@
           </select>
         </div>
 
-        <button class="action-btn btn-solve-ai" id="btn-solve-ai" title="Solve cube using DAVI Neural Network Heuristic (checkpoint.pt)">
+        <button class="action-btn btn-solve-ai" id="btn-solve-ai" title="Solve cube using DAVI Neural Network Heuristic (shortcut: A)">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
             <path d="M12 2a8 8 0 0 0-8 8c0 3 2 5.5 5 7v3h6v-3c3-1.5 5-4 5-7a8 8 0 0 0-8-8z"></path>
             <line x1="10" y1="22" x2="14" y2="22"></line>
           </svg>
-          Solve with AI
+          <span id="btn-solve-ai-label">Solve with AI</span>
         </button>
 
-        <button class="action-btn btn-solve" id="btn-solve" title="Calculate solution by inverting move history">
+        <button class="action-btn btn-solve size-3-only" id="btn-solve" title="Calculate solution by inverting move history">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
             <polygon points="5 3 19 12 5 21 5 3"></polygon>
           </svg>
-          Invert History
+          <span id="btn-solve-label">Invert History</span>
         </button>
 
         <button class="action-btn btn-reset" id="btn-reset" title="Reset cube to solved state">
@@ -236,10 +251,10 @@
           <button class="move-btn" data-base="B" id="btn-move-b" title="Back face">B</button>
         </div>
 
-        <div class="notation-divider"></div>
+        <div class="notation-divider slice-moves"></div>
 
         <!-- Slices & Whole Cube Rotations -->
-        <div class="notation-group">
+        <div class="notation-group slice-moves">
           <button class="move-btn" data-base="M" id="btn-move-m" title="Middle slice">M</button>
           <button class="move-btn" data-base="E" id="btn-move-e" title="Equator slice">E</button>
           <button class="move-btn" data-base="S" id="btn-move-s" title="Standing slice">S</button>

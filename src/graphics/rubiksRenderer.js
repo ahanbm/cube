@@ -132,8 +132,15 @@ export class RubiksRenderer {
     const theme = COLOR_THEMES[this.currentThemeName] || COLOR_THEMES.classic;
     this.cubieMeshes = new Map(); // id -> Group
 
+    // 2x2 cubies sit at -1 and 1, so they are drawn twice as big (4 units across),
+    // and the whole cube is scaled by 3/4 to match a 3x3 on screen. The pivot
+    // shares the scale so a turning layer keeps it.
+    const unit = this.cubeState.size === 2 ? 2 : 1;
+    this.cubeGroup.scale.setScalar(unit === 2 ? 0.75 : 1);
+    this.pivotGroup.scale.copy(this.cubeGroup.scale);
+
     // Base cubie geometry with rounded appearance
-    const cubieSize = 0.96;
+    const cubieSize = unit - 0.04;
     const bodyGeometry = new THREE.BoxGeometry(cubieSize, cubieSize, cubieSize);
     const bodyMaterial = new THREE.MeshStandardMaterial({
       color: theme.body,
@@ -142,7 +149,7 @@ export class RubiksRenderer {
     });
 
     // Sticker geometry
-    const stickerSize = 0.84;
+    const stickerSize = cubieSize - 0.12;
     const stickerOffset = cubieSize / 2 + 0.003;
     const stickerGeo = new THREE.PlaneGeometry(stickerSize, stickerSize);
 

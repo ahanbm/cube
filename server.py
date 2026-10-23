@@ -16,6 +16,12 @@ if str(repo_root) not in sys.path:
     sys.path.insert(0, str(repo_root))
 
 from cube_rl.solver import CubeSolver
+from cube_rl.engine import CubeEngine
+from cube_rl.search import bwas, net_heuristic
+from cube_rl.heuristics import exact_heuristic
+from cube_rl.bfs import exact_table
+from cube_rl.serve import parse_facelets, solve as solve_2x2
+from cube_rl.davi import DaviTrainer
 
 app = Flask(__name__)
 
@@ -28,13 +34,30 @@ def add_cors_headers(response):
     return response
 
 
-# Load model on startup
+# Load 3x3 model on startup
 CHECKPOINT_PATH = os.environ.get("CUBE_CHECKPOINT", "runs/3x3-l40-120k/checkpoint.pt")
 DEVICE = os.environ.get("CUBE_DEVICE", "cpu")
 
-print(f"Loading CubeSolver from {CHECKPOINT_PATH} on {DEVICE}...")
+print(f"Loading 3x3 CubeSolver from {CHECKPOINT_PATH} on {DEVICE}...")
 solver = CubeSolver.get_instance(CHECKPOINT_PATH, device=DEVICE)
-print("CubeSolver loaded and ready!")
+print("3x3 CubeSolver loaded and ready!")
+
+# Load 2x2 solver (checkpoint or exact BFS table fallback)
+CHECKPOINT_2X2 = os.environ.get("CUBE_2X2_CHECKPOINT", "runs/2x2-rel08/checkpoint.pt")
+engine_2x2 = CubeEngine(2)
+heuristic_2x2 = None
+if Path(CHECKPOINT_2X2).exists():
+    try:
+        trainer_2x2 = DaviTrainer.from_checkpoint(CHECKPOINT_2X2, device=DEVICE)
+        heuristic_2x2 = net_heuristic(trainer_2x2.net)
+        print(f"2x2 solver loaded with neural checkpoint {CHECKPOINT_2X2}")
+    except Exception as e:
+        print(f"Failed to load {CHECKPOINT_2X2}: {e}")
+if heuristic_2x2 is None:
+    table_2x2 = exact_table()
+    heuristic_2x2 = exact_heuristic(table_2x2)
+    print("2x2 solver loaded with exact distance table fallback.")
+
 
 
 @app.route("/api/status", methods=["GET"])
@@ -82,17 +105,29 @@ def solve():
     facelets = data.get("facelets")
     moves_history = data.get("moves")
 
+    # 2x2 solve request: facelets is a string of 24 face letters
+    if isinstance(facelets, str) and len(facelets) == 24:
+        try:
+            sol = solve_2x2(engine_2x2, heuristic_2x2, facelets)
+            sol["success"] = True
+            sol["time_ms"] = round(sol["seconds"] * 1000, 2)
+            sol["steps"] = len(sol["moves"])
+            sol["method_used"] = "BWAS (2x2)"
+            return jsonify(sol)
+        except Exception as e:
+            return jsonify({"error": str(e)}), 400
+
     state = None
     if facelets:
         if len(facelets) != 54:
-            return jsonify({"error": "Invalid 'facelets': must have exactly 54 color IDs (0-5)."}), 400
+            return jsonify({"error": "Invalid 'facelets': must have exactly 54 color IDs (0-5) or 24 face letters for 2x2."}), 400
         state = facelets
     elif moves_history is not None:
         # Generate state from sequence of moves starting from solved
         state_tensor = solver.engine.apply_sequence(solver.engine.solved(), moves_history)
         state = state_tensor[0].cpu().numpy().tolist()
     else:
-        return jsonify({"error": "Missing input: provide 'facelets' (54 ints) or 'moves' list."}), 400
+        return jsonify({"error": "Missing input: provide 'facelets' (54 ints or 24 letters) or 'moves' list."}), 400
 
     method = data.get("method", "auto")
     max_steps = int(data.get("max_steps", 35))
