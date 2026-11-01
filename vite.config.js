@@ -5,7 +5,12 @@ export default defineConfig({
     port: 3000,
     open: false,
     host: true,
-    // the 2x2 solver: python -m cube_rl.serve
-    proxy: { '/api': 'http://localhost:8000' }
+    // Unified REST API proxy for 3x3 and 2x2 solvers (python server.py)
+    proxy: {
+      '/api': {
+        target: 'http://127.0.0.1:5001',
+        changeOrigin: true
+      }
+    }
   }
 });
