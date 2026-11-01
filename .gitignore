@@ -11,3 +11,4 @@ cube_rl/data/
 *.pt
 *.pth
 runs/
+third_party/
