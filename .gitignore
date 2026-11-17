@@ -14,5 +14,5 @@ runs/
 # CayleyPy's small test-state files, needed by cube_rl/cayley.py
 !cube_rl/cayley_data/*.pt
 
-# CayleyPy checkout and its venv, made by scripts/cayleypy/setup.sh
+# Third-party solvers and their environments (scripts/cayleypy/setup.sh, scripts/tpr/setup.sh)
 third_party/

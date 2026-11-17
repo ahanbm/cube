@@ -27,6 +27,10 @@
           <h1 class="brand-title">RUBIK'S LAB 3D</h1>
         </div>
         <span class="brand-badge">Simulator</span>
+        <div class="ai-status-pill" id="ai-status-pill" title="AI Solver Model Status">
+          <span class="ai-status-dot"></span>
+          <span id="ai-status-text">AI: Connecting...</span>
+        </div>
       </div>
 
       <!-- Speedcubing Timer Widget -->
@@ -97,7 +101,7 @@
       <div class="glass-card">
         <div class="card-title">
           <span>2D Net View</span>
-          <span style="font-size: 0.65rem; color: var(--accent-cyan);">Sync</span>
+          <span class="live-ai-pill" id="live-ai-pill" title="Real-time Neural Heuristic Estimate">V(s): 0.0</span>
         </div>
         <canvas id="net-canvas" width="340" height="250" title="Click any face to snap 3D camera to it"></canvas>
       </div>
@@ -108,8 +112,18 @@
       <!-- Solver Assistant Card -->
       <div class="glass-card solver-card" id="solver-card">
         <div class="card-title">
-          <span>Solution Assistant</span>
+          <span id="solver-card-title">Solution Assistant</span>
           <span class="solver-phase" id="solver-phase-text">Ready</span>
+        </div>
+        <div class="solver-ai-meta" id="solver-ai-meta" style="display: none;">
+          <div class="ai-meta-row">
+            <span class="ai-badge-sm" id="ai-meta-source">DAVI AI</span>
+            <span class="ai-meta-tag" id="ai-meta-method">Method: Greedy</span>
+            <span class="ai-meta-tag" id="ai-meta-cost">V(s) ≈ 0.0</span>
+          </div>
+          <div class="ai-meta-row" style="font-size: 0.7rem; color: var(--text-muted); margin-top: 4px;">
+            <span id="ai-meta-stats">0 states • 0 ms</span>
+          </div>
         </div>
         <div class="solver-step-box">
           <span id="solver-current-move" style="font-size: 1.1rem; font-weight: 700; color: var(--accent-cyan);">Ready</span>
@@ -124,6 +138,16 @@
           <button class="small-btn" id="btn-solver-next">Next ▶</button>
           <button class="small-btn" id="btn-solver-close">✕</button>
         </div>
+      </div>
+
+      <!-- 2x2 Search Solution Card -->
+      <div class="glass-card" id="search-card" hidden>
+        <div class="card-title">
+          <span id="search-title">Solution</span>
+          <span class="solver-phase" id="search-time"></span>
+        </div>
+        <div class="history-list" id="search-moves"></div>
+        <div class="move-input-error" id="search-error" role="alert"></div>
       </div>
 
       <!-- Move History Card -->
@@ -157,22 +181,44 @@
     <main class="bottom-deck">
       <!-- Quick Action Buttons -->
       <div class="quick-actions-bar">
-        <button class="action-btn btn-scramble" id="btn-scramble" title="Generate random WCA scramble">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-            <polyline points="16 3 21 3 21 8"></polyline>
-            <line x1="4" y1="20" x2="21" y2="3"></line>
-            <polyline points="21 16 21 21 16 21"></polyline>
-            <line x1="15" y1="15" x2="21" y2="21"></line>
-            <line x1="4" y1="4" x2="9" y2="9"></line>
+        <div class="modifier-toggle" id="size-toggle" title="Cube size">
+          <button class="mod-btn active" data-size="3">3×3</button>
+          <button class="mod-btn" data-size="2">2×2</button>
+        </div>
+
+        <div class="scramble-group">
+          <button class="action-btn btn-scramble" id="btn-scramble" title="Generate scramble">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+              <polyline points="16 3 21 3 21 8"></polyline>
+              <line x1="4" y1="20" x2="21" y2="3"></line>
+              <polyline points="21 16 21 21 16 21"></polyline>
+              <line x1="15" y1="15" x2="21" y2="21"></line>
+              <line x1="4" y1="4" x2="9" y2="9"></line>
+            </svg>
+            Scramble
+          </button>
+          <select class="scramble-depth-select size-3-only" id="select-scramble-depth" title="Scramble Depth Preset">
+            <option value="21">WCA (21)</option>
+            <option value="3">AI Depth 3</option>
+            <option value="5">AI Depth 5</option>
+            <option value="8">AI Depth 8</option>
+            <option value="12">AI Depth 12</option>
+          </select>
+        </div>
+
+        <button class="action-btn btn-solve-ai" id="btn-solve-ai" title="Solve cube using DAVI Neural Network Heuristic (shortcut: A)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M12 2a8 8 0 0 0-8 8c0 3 2 5.5 5 7v3h6v-3c3-1.5 5-4 5-7a8 8 0 0 0-8-8z"></path>
+            <line x1="10" y1="22" x2="14" y2="22"></line>
           </svg>
-          Scramble
+          <span id="btn-solve-ai-label">Solve with AI</span>
         </button>
 
-        <button class="action-btn btn-solve" id="btn-solve" title="Calculate and animate step-by-step solution">
+        <button class="action-btn btn-solve size-3-only" id="btn-solve" title="Calculate solution by inverting move history">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
             <polygon points="5 3 19 12 5 21 5 3"></polygon>
           </svg>
-          Solve
+          <span id="btn-solve-label">Invert History</span>
         </button>
 
         <button class="action-btn btn-reset" id="btn-reset" title="Reset cube to solved state">
@@ -205,10 +251,10 @@
           <button class="move-btn" data-base="B" id="btn-move-b" title="Back face">B</button>
         </div>
 
-        <div class="notation-divider"></div>
+        <div class="notation-divider slice-moves"></div>
 
         <!-- Slices & Whole Cube Rotations -->
-        <div class="notation-group">
+        <div class="notation-group slice-moves">
           <button class="move-btn" data-base="M" id="btn-move-m" title="Middle slice">M</button>
           <button class="move-btn" data-base="E" id="btn-move-e" title="Equator slice">E</button>
           <button class="move-btn" data-base="S" id="btn-move-s" title="Standing slice">S</button>
@@ -244,11 +290,33 @@
             <tr><td><span class="kbd-badge">X / Y / Z</span></td><td>Rotate entire cube</td></tr>
             <tr><td><span class="kbd-badge">Space</span></td><td>Start / Stop speedcubing timer</td></tr>
             <tr><td><span class="kbd-badge">Ctrl + Z / Cmd + Z</span></td><td>Undo last move</td></tr>
+            <tr><td><span class="kbd-badge">A</span></td><td>Trigger AI Neural Solver</td></tr>
             <tr><td><span class="kbd-badge">S</span></td><td>Generate random scramble (when not typing)</td></tr>
             <tr><td><span class="kbd-badge">R</span></td><td>Reset cube to solved state</td></tr>
             <tr><td><span class="kbd-badge">1 - 6</span></td><td>Snap camera to Front, Top, Right, Left, Bottom, Back</td></tr>
           </tbody>
         </table>
+      </div>
+    </div>
+
+    <!-- AI Offline / Info Modal -->
+    <div class="modal-overlay" id="ai-offline-modal">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3>AI Neural Solver Server</h3>
+          <button class="modal-close" id="btn-close-ai-modal">✕</button>
+        </div>
+        <div style="padding: 16px 0; font-size: 0.9rem; line-height: 1.6; color: var(--text-secondary);">
+          <p>The AI Solver requires the local Python server running the DAVI heuristic model (<code>runs/3x3-l40-120k/checkpoint.pt</code>).</p>
+          <div style="background: rgba(0,0,0,0.5); border: 1px solid var(--glass-border); padding: 12px; border-radius: 8px; margin: 12px 0; font-family: var(--font-mono); font-size: 0.85rem; color: var(--accent-cyan); user-select: text; -webkit-user-select: text;">
+            python server.py
+          </div>
+          <p>Once the server is running on port 5001, click <strong>Reconnect</strong> below to activate real-time AI solving and heuristic evaluation.</p>
+        </div>
+        <div style="display: flex; gap: 10px; justify-content: flex-end;">
+          <button class="small-btn" id="btn-ai-reconnect" style="color: var(--accent-cyan); font-weight: 700;">🔄 Reconnect</button>
+          <button class="small-btn" id="btn-ai-dismiss">Dismiss</button>
+        </div>
       </div>
     </div>
   </div>
