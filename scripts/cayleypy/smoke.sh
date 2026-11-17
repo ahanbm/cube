@@ -19,6 +19,14 @@ case "$MODE" in
     *) echo "usage: $0 gpu [device_id] | cpu" >&2; exit 2 ;;
 esac
 
+[ -x "$PY" ] || { echo "$PY not found; run scripts/cayleypy/setup.sh first" >&2; exit 1; }
+if [ "$MODE" = gpu ]; then
+    # test.py silently falls back to the CPU without CUDA, which at beam 2^18 takes hours
+    "$PY" -c "import sys, torch; d = int(sys.argv[1]); \
+assert torch.cuda.is_available(), 'CUDA not available: no GPU visible, or the driver is too old for this torch build'; \
+print('GPU', d, torch.cuda.get_device_name(d), '| torch', torch.__version__)" "$DEVICE"
+fi
+
 # test.py uses CUDA whenever it sees it; hiding the GPUs is the only way to force the CPU.
 (cd "$DEST" && ${HIDE:+env CUDA_VISIBLE_DEVICES=} "$PY" test.py --group_id 2 --target_id 0 \
     --tests_num "$TESTS" --dataset santa --num_steps 150 --verbose 0 \

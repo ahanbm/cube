@@ -11,6 +11,46 @@ scripts/cayleypy/smoke.sh gpu [device_id]  # README command: model 444, 3 Santa 
 scripts/cayleypy/smoke.sh cpu              # 1 Santa scramble, beam 2^12, CPU only
 ```
 
+## Smoke test on the Unicorn cluster (RTX 3090)
+
+The CayleyPy runs use RTX 3090s on Cornell's Unicorn cluster, so their timings compare with each other.
+The cluster's Slurm commands (`sbatch`, `srun`, `squeue`) only work after you log in to it.
+
+1. **Log in** from campus or the Cornell VPN, using the login node address in the
+   [Unicorn guide](https://it.coecis.cornell.edu/?p=2798): `ssh <netid>@<unicorn login node>`.
+2. **Clone the repo and switch to this branch.** The repo is private, so git asks for your GitHub
+   username and a personal access token (classic, `repo` scope) as the password, unless you've added an SSH key.
+   ```bash
+   git clone https://github.com/ahanbm/cube.git
+   cd cube
+   git checkout cayleypy-baseline
+   ```
+3. **Install CayleyPy, on the login node** (compute nodes may not have internet). This needs `uv`;
+   if `setup.sh` says it's missing, install it with `curl -LsSf https://astral.sh/uv/install.sh | sh && source ~/.local/bin/env`.
+   ```bash
+   scripts/cayleypy/setup.sh
+   ```
+   It downloads about 3 GB into `third_party/`. Its last line says `CUDA available: False` here,
+   which is expected: the login node has no GPU.
+4. **Run the smoke test on a 3090,** either interactively:
+   ```bash
+   srun --partition=gpu --gres=gpu:nvidia_geforce_rtx_3090:1 --cpus-per-task=4 --mem=16G --time=00:30:00 --pty bash
+   scripts/cayleypy/smoke.sh gpu       # from the repo root, inside that session
+   exit                                # give the GPU back
+   ```
+   or as a batch job, whose output goes to `slurm_out/slurm-<job id>.out` (check progress with `squeue -u $USER`):
+   ```bash
+   mkdir -p slurm_out && sbatch scripts/cayleypy/smoke.sub
+   ```
+5. **Check the result.** The first line should name an `NVIDIA GeForce RTX 3090`. The three solutions
+   should replay in our engine at about 54, 56 and 58 UQTM moves, as on the 5090:
+   solution lengths don't depend on the GPU, apart from occasional one-move differences.
+   Note the seconds per cube; that's the 3090 figure the later runs are planned from.
+
+If `smoke.sh` stops with `CUDA not available` on the GPU node, the node's NVIDIA driver is probably too old
+for the CUDA 12.8 build. Check its version with `nvidia-smi`, then reinstall with the CUDA 12.6 build
+(also supports the 3090) and rerun the smoke test: `TORCH_INDEX=cu126 scripts/cayleypy/setup.sh`.
+
 `smoke.sh` runs CayleyPy's own `test.py`. It then uses `replay.py` to replay each solution in our engine,
 through `cube_rl/cayley.py`, and reports the length in both metrics.
 A Santa state file name in the log tells `replay.py` which dataset to load.

@@ -15,6 +15,12 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 DEST="$ROOT/third_party/cayleypy-cube"
 TORCH_INDEX="${TORCH_INDEX:-cu128}"
 
+command -v uv >/dev/null || {
+    echo "uv not found. Install it (no admin rights needed), then rerun:" >&2
+    echo "  curl -LsSf https://astral.sh/uv/install.sh | sh && source ~/.local/bin/env" >&2
+    exit 1
+}
+
 if [ ! -d "$DEST/.git" ]; then
     git clone "$REPO" "$DEST"
 fi
