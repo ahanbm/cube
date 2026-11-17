@@ -123,3 +123,74 @@ def test_run_cayleypy_converts_and_cleans_up(tmp_path):
     assert solutions[0] == [("z", 3, 3)]  # f0' = our F'
     assert meta["config"]["beam"] == 4096 and meta["hardware"]["device"] == "cpu"
     assert list((root / "datasets").iterdir()) == [] and list((root / "logs").iterdir()) == []
+
+
+# --- other solvers and the results table ------------------------------------------
+
+
+@pytest.fixture
+def two_cubes(monkeypatch):
+    """A two-cube test set: R U, and Rw F2."""
+    states = np.stack([apply_sequence(SOLVED, s.split(), TABLE) for s in ("R U", "Rw F2")])
+    monkeypatch.setattr(eval_4x4, "load_test_set", lambda name: states)
+    return states
+
+
+def test_score_checks_another_solvers_solutions(two_cubes):
+    report = eval_4x4.score("ours", ["U' R'", "R U"], [0.5, 1.5], "staged", config={"model": "v1"})
+    assert report["solver"] == "staged" and report["config"] == {"model": "v1"}
+    s = report["summary"]
+    assert (s["cubes"], s["solved"], s["found_but_not_solved"]) == (2, 1, 1)
+    assert report["cubes"][0]["our_moves"] == 2 and report["hardware"]["device"]
+
+
+def test_score_accepts_missing_solutions_and_rejects_wrong_counts(two_cubes):
+    s = eval_4x4.score("ours", [None, "F2 Rw'"], [9.0, 1.0], "tpr")["summary"]
+    assert (s["solved"], s["found_but_not_solved"]) == (1, 0)
+    with pytest.raises(ValueError):
+        eval_4x4.score("ours", ["U' R'"], [0.5], "staged")
+
+
+def test_score_command_writes_a_report(two_cubes, tmp_path):
+    sols = tmp_path / "sols.json"
+    sols.write_text(json.dumps([{"moves": "U' R'", "seconds": 0.2}, {"moves": "F2 Rw'", "seconds": 0.3}]))
+    out = tmp_path / "report.json"
+    with pytest.raises(SystemExit) as exit_:
+        eval_4x4.main(["score", "--solver", "staged", "--test-set", "ours",
+                       "--solutions", str(sols), "--out", str(out)])
+    assert exit_.value.code == 0
+    assert json.loads(out.read_text())["summary"]["solved"] == 2
+
+
+def fake_report(path, solver, test_set, beam=None, uqtm=50.0, seconds=10.0):
+    config = {"model_id": 444, "epoch": 8192, "beam": beam} if beam else {"model": "v1"}
+    path.write_text(json.dumps({
+        "solver": solver, "config": config, "test_set": test_set, "hardware": {"device": "RTX 3090"},
+        "summary": {"cubes": 20, "solved": 20, "solve_rate": 1.0, "mean_uqtm": uqtm,
+                    "mean_our_moves": uqtm + 10, "mean_seconds": seconds, "median_seconds": seconds},
+    }))
+    return path
+
+
+def test_summary_collects_and_sorts_every_report(tmp_path):
+    paths = [fake_report(tmp_path / "a.json", "cayleypy", "santa", 262144, 58.0, 60.0),
+             fake_report(tmp_path / "b.json", "cayleypy", "santa", 16384, 66.0, 4.0),
+             fake_report(tmp_path / "c.json", "staged", "santa", uqtm=80.0, seconds=2.0)]
+    rows = eval_4x4.collect(paths)
+    assert [(r["solver"], r["beam"]) for r in rows] == [("cayleypy", 16384), ("cayleypy", 262144), ("staged", "")]
+    assert rows[0]["model"] == "444/e8192" and rows[2]["model"] == "v1"
+
+    written = eval_4x4.write_summary(rows, tmp_path / "summary")
+    lines = (tmp_path / "summary" / "summary.csv").read_text().splitlines()
+    assert lines[0].startswith("solver,model,test_set") and len(lines) == 4
+    assert "| cayleypy | 444/e8192 | santa | 20 | 16384 |" in written[1].read_text()
+
+
+def test_score_command_records_where_the_solver_ran(two_cubes, tmp_path):
+    sols = tmp_path / "sols.json"
+    sols.write_text(json.dumps([{"moves": "U' R'", "seconds": 0.2}, {"moves": None, "seconds": 0.3}]))
+    out = tmp_path / "report.json"
+    with pytest.raises(SystemExit):
+        eval_4x4.main(["score", "--solver", "tpr", "--test-set", "ours", "--solutions", str(sols),
+                       "--device", "RTX 3090", "--out", str(out)])
+    assert json.loads(out.read_text())["hardware"]["device"] == "RTX 3090"

@@ -2,6 +2,8 @@
 
     python -m cube_rl.eval_4x4 make-test-set
     python -m cube_rl.eval_4x4 run --test-set santa --beam 262144 --limit 20
+    python -m cube_rl.eval_4x4 score --solver staged --test-set ours --limit 50 --solutions sols.json
+    python -m cube_rl.eval_4x4 summary            # one table (and chart) of every report
 
 Test sets, stored in cube_rl/cayley_data/ in CayleyPy's state format so its
 test.py can read them unchanged:
@@ -10,11 +12,12 @@ test.py can read them unchanged:
     rnd    CayleyPy's own 100 random-walk states
     ours   100 states, each 1000 uniformly random moves of our 36-move set, seed 0
 
-The only solver so far is CayleyPy's pretrained beam search, run through its own
-test.py in its own venv (scripts/cayleypy/setup.sh). Another solver only has to
-return a move list per cube: `evaluate` replays each one in our engine and counts
-it in both metrics, UQTM (CayleyPy's: an inner slice is 1, a half turn 2) and
-ours (outer and wide turns, a half turn 1).
+`run` drives CayleyPy's beam search through its own test.py in its own venv
+(scripts/cayleypy/setup.sh). Any other solver only has to return a move list per
+cube, in our notation: `score` (or the `score` command) replays each one in our
+engine and writes the same report. Lengths are counted in both metrics, UQTM
+(CayleyPy's: an inner slice is 1, a half turn 2) and ours (outer and wide turns,
+a half turn 1). `summary` collects every report into one table.
 
 CayleyPy searches for one fixed target state, while our solvers accept any
 orientation, so a cube counts as solved when every face is one colour;
@@ -26,6 +29,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import platform
 import shutil
 import socket
 import statistics
@@ -47,6 +51,7 @@ from .cayley import (
     layer_permutation,
     load_states,
     our_length,
+    our_turns,
     to_cayley_names,
     to_our_tokens,
     to_ours,
@@ -204,6 +209,138 @@ def run_cayleypy(test_set: str, limit: int, beam: int, num_steps: int, num_attem
     return solutions, seconds, meta
 
 
+# --- other solvers ---------------------------------------------------------------
+
+
+def _machine() -> dict:
+    """Where a CPU solver ran: its timings only compare with runs on the same CPU."""
+    cpu = platform.processor() or platform.machine()
+    cpuinfo = Path("/proc/cpuinfo")
+    if cpuinfo.exists():
+        names = [line.split(":", 1)[1].strip() for line in cpuinfo.read_text().splitlines()
+                 if line.startswith("model name")]
+        cpu = names[0] if names else cpu
+    return {"device": cpu, "host": socket.gethostname(), "slurm_job": os.environ.get("SLURM_JOB_ID")}
+
+
+def score(test_set: str, solutions, seconds, solver: str, limit: int | None = None,
+          config: dict | None = None, hardware: dict | None = None) -> dict:
+    """A report for any solver's solutions, in the same format as CayleyPy's runs.
+
+    `solutions` holds one entry per cube of the test set (its first `limit` cubes):
+    a move string in our notation, e.g. "R Uw2 F'", or None when the solver found
+    nothing. Each one is replayed in our engine, as CayleyPy's are.
+    """
+    states = load_test_set(test_set)[:limit]
+    if len(solutions) != len(states) or len(seconds) != len(states):
+        raise ValueError(f"{test_set} has {len(states)} cubes here; got {len(solutions)} "
+                         f"solutions and {len(seconds)} times")
+    turns = [None if s is None else our_turns(s.split() if isinstance(s, str) else s) for s in solutions]
+    records = evaluate(states, turns, seconds)
+    return {
+        "solver": solver,
+        "config": config or {},
+        "hardware": hardware or _machine(),
+        "test_set": test_set,
+        "started": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        "summary": summarise(records),
+        "cubes": records,
+    }
+
+
+def write_report(report: dict, label: str, out: Path | None = None) -> Path:
+    job = report["hardware"].get("slurm_job")
+    out = out or (REPO / "runs" / "eval_4x4" /
+                  f"{report['solver']}-{label}-{report['test_set']}-"
+                  f"{time.strftime('%Y%m%d-%H%M%S')}{f'-{job}' if job else ''}.json")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(report, indent=2))
+    return out
+
+
+def print_summary(report: dict, out: Path) -> int:
+    """Print a report's headline numbers; non-zero if any found solution failed to solve."""
+    s = report["summary"]
+    print(f"{report['solver']} | {report['test_set']} | {report['config']} | {report['hardware']['device']}")
+    print(f"solved {s['solved']}/{s['cubes']} (fixed target {s['solved_fixed']}), "
+          f"mean UQTM {s['mean_uqtm']}, mean ours {s['mean_our_moves']}, "
+          f"{s['mean_seconds']} s per cube")
+    if s["found_but_not_solved"]:
+        print(f"WARNING: {s['found_but_not_solved']} solutions do not solve their cube in our engine")
+    print(f"report: {out}")
+    return 1 if s["found_but_not_solved"] else 0
+
+
+# --- results table ----------------------------------------------------------------
+
+SUMMARY_COLUMNS = ("solver", "model", "test_set", "cubes", "beam", "solved", "solve_rate",
+                   "mean_uqtm", "mean_our_moves", "mean_seconds", "median_seconds", "device", "report")
+
+
+def collect(paths) -> list[dict]:
+    """One row per report, sorted by solver, model, test set and beam width."""
+    rows = []
+    for path in paths:
+        report = json.loads(Path(path).read_text())
+        config, s = report.get("config", {}), report["summary"]
+        model = (f"{config['model_id']}/e{config['epoch']}" if "model_id" in config
+                 else config.get("model", ""))
+        rows.append({
+            "solver": report["solver"], "model": model, "test_set": report["test_set"],
+            "cubes": s["cubes"], "beam": config.get("beam", ""), "solved": s["solved"],
+            "solve_rate": s["solve_rate"], "mean_uqtm": s["mean_uqtm"],
+            "mean_our_moves": s["mean_our_moves"], "mean_seconds": s["mean_seconds"],
+            "median_seconds": s["median_seconds"], "device": report["hardware"]["device"],
+            "report": Path(path).name,
+        })
+    return sorted(rows, key=lambda r: (r["solver"], str(r["model"]), r["test_set"], r["cubes"],
+                                       r["beam"] if r["beam"] != "" else -1))
+
+
+def write_summary(rows: list[dict], out_dir: Path) -> list[Path]:
+    """summary.csv and summary.md, plus summary.png (length vs time) if matplotlib is installed."""
+    import csv
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    written = [out_dir / "summary.csv", out_dir / "summary.md"]
+    with open(written[0], "w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=SUMMARY_COLUMNS)
+        writer.writeheader()
+        writer.writerows(rows)
+    lines = ["| " + " | ".join(SUMMARY_COLUMNS[:-1]) + " |", "|" + "---|" * (len(SUMMARY_COLUMNS) - 1)]
+    lines += ["| " + " | ".join(str(r[c]) for c in SUMMARY_COLUMNS[:-1]) + " |" for r in rows]
+    written[1].write_text("\n".join(lines) + "\n")
+
+    try:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+    except ImportError:
+        return written
+    test_sets = sorted({r["test_set"] for r in rows})
+    fig, axes = plt.subplots(1, len(test_sets), figsize=(6 * len(test_sets), 4.5), squeeze=False)
+    for ax, test_set in zip(axes[0], test_sets):
+        series = {}
+        for r in rows:
+            if r["test_set"] == test_set and r["mean_uqtm"] is not None:
+                series.setdefault(f"{r['solver']} {r['model']}".strip(), []).append(r)
+        for name, points in series.items():
+            points.sort(key=lambda r: r["mean_seconds"])
+            ax.plot([p["mean_seconds"] for p in points], [p["mean_uqtm"] for p in points], marker="o", label=name)
+            for p in points:
+                if p["beam"] != "":
+                    ax.annotate(f"2^{int(p['beam']).bit_length() - 1}", (p["mean_seconds"], p["mean_uqtm"]),
+                                textcoords="offset points", xytext=(4, 4), fontsize=8)
+        ax.set_xscale("log")
+        ax.set(title=f"{test_set} test set", xlabel="mean seconds per cube (log)",
+               ylabel="mean solution length (UQTM)")
+        ax.legend(fontsize=8)
+    fig.tight_layout()
+    fig.savefig(out_dir / "summary.png", dpi=150)
+    written.append(out_dir / "summary.png")
+    return written
+
+
 # --- command line -----------------------------------------------------------------
 
 
@@ -242,29 +379,40 @@ def main(argv=None):
     p.add_argument("--device-id", type=int, default=0)
     p.add_argument("--cpu", action="store_true", help="hide the GPUs from CayleyPy")
     p.add_argument("--out", type=Path, help="report path (default: runs/eval_4x4/<name>.json)")
+
+    p = commands.add_parser("score", help="check another solver's solutions and write a report")
+    p.add_argument("--solver", required=True, help="name for the report, e.g. staged, unstaged, tpr")
+    p.add_argument("--test-set", choices=TEST_SETS, required=True)
+    p.add_argument("--limit", type=int, help="the solutions cover only the first LIMIT cubes")
+    p.add_argument("--solutions", type=Path, required=True,
+                   help='JSON list, one per cube: {"moves": "R Uw2 ..." or null, "seconds": 1.2}')
+    p.add_argument("--config", default="{}", help="JSON object of solver settings to record")
+    p.add_argument("--device", help="where the solver ran, e.g. 'RTX 3090' (default: this machine)")
+    p.add_argument("--out", type=Path)
+
+    p = commands.add_parser("summary", help="one table (and chart) of every report")
+    p.add_argument("reports", nargs="*", type=Path, help="default: runs/eval_4x4/*.json")
+    p.add_argument("--out-dir", type=Path, default=REPO / "runs" / "eval_4x4" / "summary")
     args = parser.parse_args(argv)
 
     if args.command == "make-test-set":
         print(f"wrote {write_our_test_set()}")
-        return
-
-    report = run(args)
-    job = f"-{report['hardware']['slurm_job']}" if report["hardware"]["slurm_job"] else ""
-    out = args.out or (REPO / "runs" / "eval_4x4" /
-                       f"cayleypy-{args.model_id}-{args.test_set}-B{args.beam}-"
-                       f"{time.strftime('%Y%m%d-%H%M%S')}{job}.json")
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(report, indent=2))
-
-    s = report["summary"]
-    print(f"{report['solver']} {args.model_id} | {args.test_set} | beam {args.beam} | {report['hardware']['device']}")
-    print(f"solved {s['solved']}/{s['cubes']} (fixed target {s['solved_fixed']}), "
-          f"mean UQTM {s['mean_uqtm']}, mean ours {s['mean_our_moves']}, "
-          f"{s['mean_seconds']} s per cube")
-    if s["found_but_not_solved"]:
-        print(f"WARNING: {s['found_but_not_solved']} solutions do not solve their cube in our engine")
-    print(f"report: {out}")
-    sys.exit(1 if s["found_but_not_solved"] else 0)
+    elif args.command == "run":
+        report = run(args)
+        sys.exit(print_summary(report, write_report(report, f"{args.model_id}-B{args.beam}", args.out)))
+    elif args.command == "score":
+        entries = json.loads(args.solutions.read_text())
+        hardware = {**_machine(), "device": args.device} if args.device else None
+        report = score(args.test_set, [e["moves"] for e in entries], [e["seconds"] for e in entries],
+                       args.solver, args.limit, json.loads(args.config), hardware)
+        sys.exit(print_summary(report, write_report(report, "score", args.out)))
+    else:
+        rows = collect(args.reports or sorted((REPO / "runs" / "eval_4x4").glob("*.json")))
+        if not rows:
+            sys.exit("no reports found")
+        written = write_summary(rows, args.out_dir)
+        print(written[1].read_text())
+        print("written:", ", ".join(str(path) for path in written))
 
 
 if __name__ == "__main__":
