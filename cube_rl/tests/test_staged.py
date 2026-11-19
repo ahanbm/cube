@@ -88,10 +88,11 @@ def test_a_failing_stage_is_reported_not_raised():
 
 # --- finish stage from a checkpoint ----------------------------------------------------
 
-def tiny_checkpoint(tmp_path, n):
+def tiny_checkpoint(tmp_path, n, stage=None):
+    name = f"n{n}" + (f"_{stage}" if stage else "")
     trainer = DaviTrainer(DaviConfig(
-        n=n, device="cpu", batch_size=8, hidden1=16, hidden2=8, num_blocks=1,
-        eval_interval=0, eval_per_depth=1, checkpoint_interval=0, run_dir=str(tmp_path / f"n{n}"),
+        n=n, stage=stage, device="cpu", batch_size=8, hidden1=16, hidden2=8, num_blocks=1,
+        eval_interval=0, eval_per_depth=1, checkpoint_interval=0, run_dir=str(tmp_path / name),
     ))
     return trainer.save_checkpoint()
 
@@ -104,3 +105,15 @@ def test_finish_stage_can_use_a_3x3_checkpoint(tmp_path):
 def test_finish_checkpoint_must_be_a_3x3(tmp_path):
     with pytest.raises(ValueError, match="3x3"):
         StagedSolver.with_finish_checkpoint(tiny_checkpoint(tmp_path, 2), "cpu")
+
+
+def test_centers_stage_can_use_a_stage1_checkpoint(tmp_path):
+    solver = StagedSolver.from_checkpoints(
+        centers=tiny_checkpoint(tmp_path, 4, stage="centers"), device="cpu"
+    )
+    assert_solves(solver, play("Rw U"))
+
+
+def test_centers_checkpoint_must_be_stage1(tmp_path):
+    with pytest.raises(ValueError, match="centers"):
+        StagedSolver.from_checkpoints(centers=tiny_checkpoint(tmp_path, 4), device="cpu")

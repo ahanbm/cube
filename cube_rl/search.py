@@ -54,13 +54,14 @@ def zero_heuristic(states: torch.Tensor) -> torch.Tensor:
     return torch.zeros(states.shape[0], device=states.device)
 
 
-def net_heuristic(net: torch.nn.Module, chunk: int = 0) -> Heuristic:
+def net_heuristic(net: torch.nn.Module, chunk: int = 0, view=None) -> Heuristic:
     """Wrap a cost-to-go net as a Heuristic.
 
     Runs in eval mode under no_grad, restoring the net's previous mode afterwards,
     since BatchNorm in training mode would make h depend on the rest of the batch.
-    `chunk` caps rows per forward pass (0 = no cap). Outputs are clamped at zero,
-    matching the clamp on DAVI's training targets.
+    `chunk` caps rows per forward pass (0 = no cap). `view`, if given, projects
+    full states before one-hot encoding (e.g. `stages.center_view` for stage 1).
+    Outputs are clamped at zero, matching the clamp on DAVI's training targets.
     """
 
     def heuristic(states: torch.Tensor) -> torch.Tensor:
@@ -69,6 +70,8 @@ def net_heuristic(net: torch.nn.Module, chunk: int = 0) -> Heuristic:
         param = next(net.parameters(), None)
         device = param.device if param is not None else states.device
         x = states.to(device)
+        if view is not None:
+            x = view(x)
         was_training = net.training
         net.eval()
         try:
