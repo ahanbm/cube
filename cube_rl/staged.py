@@ -128,11 +128,34 @@ class StagedSolver:
     @classmethod
     def with_finish_checkpoint(cls, path, device: str | None = "cpu", **kwargs) -> "StagedSolver":
         """Use a trained 3x3 DAVI checkpoint as the finish-stage heuristic."""
-        trainer = DaviTrainer.from_checkpoint(path, device=device)
-        if trainer.config.n != 3:
-            raise ValueError(f"finish stage needs a 3x3 network, got N={trainer.config.n}")
-        trainer.net.eval()
-        return cls(device=device, finish=net_heuristic(trainer.net), **kwargs)
+        return cls.from_checkpoints(finish=path, device=device, **kwargs)
+
+    @classmethod
+    def from_checkpoints(
+        cls,
+        *,
+        centers=None,
+        finish=None,
+        device: str | None = "cpu",
+        **kwargs,
+    ) -> "StagedSolver":
+        """Load trained DAVI checkpoints for any subset of stages."""
+        if centers is not None:
+            trainer = DaviTrainer.from_checkpoint(centers, device=device)
+            if trainer.config.n != 4 or trainer.config.stage != "centers":
+                raise ValueError(
+                    f"centers stage needs a 4x4 stage='centers' network, "
+                    f"got N={trainer.config.n}, stage={trainer.config.stage!r}"
+                )
+            trainer.net.eval()
+            kwargs["centers"] = net_heuristic(trainer.net, view=trainer.view)
+        if finish is not None:
+            trainer = DaviTrainer.from_checkpoint(finish, device=device)
+            if trainer.config.n != 3 or trainer.config.stage is not None:
+                raise ValueError(f"finish stage needs a 3x3 network, got N={trainer.config.n}")
+            trainer.net.eval()
+            kwargs["finish"] = net_heuristic(trainer.net, view=trainer.view)
+        return cls(device=device, **kwargs)
 
     def _search(self, name, engine, start, goal=None) -> StageResult:
         s = self.settings
@@ -184,6 +207,7 @@ def main(argv=None):
     parser.add_argument("--count", type=int, default=5)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--device", default="cpu")
+    parser.add_argument("--centers-checkpoint", help="trained 4x4 stage-1 (centers) DAVI checkpoint")
     parser.add_argument("--finish-checkpoint", help="trained 3x3 DAVI checkpoint for the finish stage")
     parser.add_argument("--weight", type=float, default=SearchSettings.weight)
     parser.add_argument("--batch-size", type=int, default=SearchSettings.batch_size)
@@ -192,8 +216,12 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     settings = SearchSettings(args.weight, args.batch_size, args.max_nodes, args.time_limit)
-    solver = (StagedSolver.with_finish_checkpoint(args.finish_checkpoint, args.device, settings=settings)
-              if args.finish_checkpoint else StagedSolver(args.device, settings=settings))
+    solver = StagedSolver.from_checkpoints(
+        centers=args.centers_checkpoint,
+        finish=args.finish_checkpoint,
+        device=args.device,
+        settings=settings,
+    )
 
     generator = torch.Generator().manual_seed(args.seed)
     states, _ = solver.engine4.random_scrambles(args.count, args.depth, min_depth=args.depth, generator=generator)

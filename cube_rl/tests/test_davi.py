@@ -241,3 +241,51 @@ def test_cli_types_options_whose_default_is_none():
     args = vars(build_parser().parse_args(["--update-rel-threshold", "0.08", "--device", "cpu"]))
     assert args["update_rel_threshold"] == 0.08
     assert args["device"] == "cpu"
+
+
+# --- 4x4 stage 1 (centers) -------------------------------------------------------
+
+def test_stage_config_validation():
+    with pytest.raises(ValueError, match="unsupported stage"):
+        DaviConfig(n=4, stage="unknown")
+    with pytest.raises(ValueError, match="N=4"):
+        DaviConfig(n=3, stage="centers")
+
+
+def test_stage1_centers_targets_use_center_goal_and_view():
+    from cube_rl import stages
+
+    engine = CubeEngine(4, device="cpu")
+    # Outer turns ("R U") and whole-cube rotations ("Uw Dw'") preserve solved centers.
+    states = states_from(engine, "", "R U", "Uw Dw'", "Rw", "Rw Uw")
+    targets = compute_targets(
+        engine, ConstantNet(7.0), states,
+        goal=stages.centers_solved, view=stages.center_view,
+    )
+    assert targets.tolist() == [0.0, 0.0, 0.0, 1.0, 8.0]
+
+
+def test_stage1_centers_trains_evaluates_and_resumes(tmp_path):
+    cfg = dict(
+        n=4, stage="centers", device="cpu", batch_size=32, max_scramble=4,
+        hidden1=32, hidden2=16, num_blocks=1, iterations=4,
+        update_check_interval=2, update_threshold=1e9,
+        log_interval=2, eval_interval=4, eval_per_depth=2,
+        checkpoint_interval=0, run_dir=str(tmp_path / "stage1"),
+    )
+    trainer = DaviTrainer(DaviConfig(**cfg))
+    assert trainer.net.stem[0].in_features == input_dim(24)
+    trainer.train(iterations=2, echo=quiet)
+
+    resumed = DaviTrainer.from_checkpoint(tmp_path / "stage1" / "checkpoint.pt")
+    assert resumed.config.stage == "centers"
+    assert resumed.iteration == 2
+    resumed.train(echo=quiet)
+    assert resumed.iteration == 4
+
+
+def test_cli_parses_stage_flag():
+    args = vars(build_parser().parse_args(["--n", "4", "--stage", "centers"]))
+    assert args == {"resume": None, "n": 4, "stage": "centers"}
+    cfg = DaviConfig(**{k: v for k, v in args.items() if k != "resume"})
+    assert cfg.n == 4 and cfg.stage == "centers"

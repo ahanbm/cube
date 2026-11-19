@@ -117,28 +117,39 @@ def valid_layouts() -> np.ndarray:
 
 # --- goal checks (NumPy or torch) --------------------------------------------
 
-def _like(array: np.ndarray, reference):
+_DEVICE_CACHE: dict[tuple[str, object], object] = {}
+
+
+def _like(array: np.ndarray, reference, cache_key: str | None = None):
     """`array` as the same kind of object (and device) as `reference`."""
     if isinstance(reference, np.ndarray):
         return array
+    if cache_key is not None:
+        key = (cache_key, reference.device)
+        cached = _DEVICE_CACHE.get(key)
+        if cached is not None:
+            return cached
     import torch
-    return torch.as_tensor(array, device=reference.device)
+    tensor = torch.as_tensor(array, device=reference.device)
+    if cache_key is not None:
+        _DEVICE_CACHE[(cache_key, reference.device)] = tensor
+    return tensor
 
 
 def centers_solved(states):
     """Each face's centers are one colour, in a real cube's colour layout."""
-    faces = states[..., _like(center_indices(), states)].reshape(*states.shape[:-1], 6, 4)
+    faces = states[..., _like(center_indices(), states, "center_indices")].reshape(*states.shape[:-1], 6, 4)
     uniform = (faces == faces[..., :1]).all(-1).all(-1)
     layout = faces[..., 0]
-    layouts = _like(valid_layouts(), states)
+    layouts = _like(valid_layouts(), states, "valid_layouts")
     real = (layout[..., None, :] == layouts).all(-1).any(-1)
     return uniform & real
 
 
 def edges_paired(states):
     """Both wings of every edge show the same colour on each face."""
-    wings = states[..., _like(wing_indices(), states)]
-    partners = states[..., _like(wing_partners(), states)]
+    wings = states[..., _like(wing_indices(), states, "wing_indices")]
+    partners = states[..., _like(wing_partners(), states, "wing_partners")]
     return (wings == partners).all(-1)
 
 
@@ -149,15 +160,19 @@ def is_reduced(states):
 
 # --- stage views -------------------------------------------------------------
 
+@lru_cache(maxsize=None)
+def _edge_view_indices() -> np.ndarray:
+    return np.sort(np.concatenate([center_indices(), wing_indices()]))
+
+
 def center_view(states):
     """Stage 1 input: the 24 center stickers."""
-    return states[..., _like(center_indices(), states)]
+    return states[..., _like(center_indices(), states, "center_indices")]
 
 
 def edge_view(states):
     """Stage 2 input: the 24 center stickers and the 48 wing stickers."""
-    keep = np.sort(np.concatenate([center_indices(), wing_indices()]))
-    return states[..., _like(keep, states)]
+    return states[..., _like(_edge_view_indices(), states, "edge_view_indices")]
 
 
 @lru_cache(maxsize=None)
@@ -170,7 +185,7 @@ def _to_3x3_index() -> np.ndarray:
 
 def to_3x3(states):
     """A reduced 4x4 as the equivalent 3x3, (..., 54) in the 3x3 layout."""
-    return states[..., _like(_to_3x3_index(), states)]
+    return states[..., _like(_to_3x3_index(), states, "to_3x3_index")]
 
 
 # --- parity on reduced 4x4s (NumPy) ------------------------------------------
