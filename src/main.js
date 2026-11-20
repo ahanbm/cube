@@ -243,9 +243,9 @@ class RubiksApp {
       this.performScramble();
     });
 
-    // Solve button: on 3x3 opens history inversion solver; on 2x2 runs/plays search solver
+    // Solve button: on 3x3/4x4 opens history inversion solver; on 2x2 runs/plays search solver
     document.getElementById('btn-solve').addEventListener('click', () => {
-      if (this.cubeState.size === 3) {
+      if (this.cubeState.size !== 2) {
         this.openSolverAssistant({ source: 'history' });
       } else if (this.searchSolution && !this.searchSolution.played) {
         this.playSearchSolution();
@@ -403,19 +403,20 @@ class RubiksApp {
     this.closeSolverAssistant();
     sounds.playWhoosh();
     if (this.cubeState.size === 2) {
-      this.playMoves(generateScramble(11));
+      this.playMoves(generateScramble(11, 2));
     } else {
       const depthSelect = document.getElementById('select-scramble-depth');
       const depth = depthSelect ? parseInt(depthSelect.value, 10) : 21;
-      this.playMoves(generateScramble(depth));
+      this.playMoves(generateScramble(depth, this.cubeState.size));
     }
   }
 
   setCubeSize(size) {
     if (size === this.cubeState.size) return;
     this.cubeState.setSize(size);
-    // a 2x2 has no middle layers to turn
-    document.querySelectorAll('.slice-moves').forEach(el => { el.hidden = size === 2; });
+    // 2x2 has no slices; 4x4 uses wide moves instead of M/E/S slices
+    document.querySelectorAll('.slice-moves').forEach(el => { el.hidden = size !== 3; });
+    document.querySelectorAll('.wide-moves').forEach(el => { el.hidden = size !== 4; });
     document.querySelectorAll('.size-3-only').forEach(el => { el.hidden = size === 2; });
     this.renderer.buildCube();
     this.resetCube();
@@ -427,9 +428,7 @@ class RubiksApp {
     this.updateNet();
     this.updateHistoryUI();
     this.resetTimer();
-    if (this.cubeState.size === 3) {
-      this.updateAiHeuristic();
-    }
+    this.updateAiHeuristic();
   }
 
   async checkAiStatus() {
@@ -455,8 +454,8 @@ class RubiksApp {
     const pill = document.getElementById('live-ai-pill');
     if (!pill) return;
 
-    if (this.cubeState.size === 2) {
-      pill.textContent = '2×2';
+    if (this.cubeState.size !== 3) {
+      pill.textContent = `${this.cubeState.size}×${this.cubeState.size}`;
       return;
     }
 
@@ -610,14 +609,20 @@ class RubiksApp {
       this.solutionSource = 'ai';
       this.solutionMoves = options.moves || [];
       this.aiMetadata = options.metadata || null;
-      if (titleEl) titleEl.textContent = 'AI Neural Solver';
+      const stages = options.metadata?.stages;
+      if (titleEl) titleEl.textContent = stages ? '4×4 Staged AI Solver' : 'AI Neural Solver';
       if (aiMetaEl && options.metadata) {
         aiMetaEl.style.display = 'block';
         const methodEl = document.getElementById('ai-meta-method');
         const costEl = document.getElementById('ai-meta-cost');
         const statsEl = document.getElementById('ai-meta-stats');
         if (methodEl) methodEl.textContent = `Method: ${options.metadata.method_used}`;
-        if (costEl) costEl.textContent = `V(s) ≈ ${options.metadata.predicted_cost}`;
+        if (stages) {
+          const summary = stages.map(s => `${s.name}:${s.moves.length}`).join(' · ');
+          if (costEl) costEl.textContent = summary;
+        } else if (costEl) {
+          costEl.textContent = `V(s) ≈ ${options.metadata.predicted_cost}`;
+        }
         if (statsEl) statsEl.textContent = `${options.metadata.expansions} states • ${options.metadata.time_ms} ms`;
       }
     } else {
@@ -634,7 +639,19 @@ class RubiksApp {
     }
 
     this.solutionIndex = 0;
-    this.solutionSteps = groupSolutionSteps(this.solutionMoves);
+    const stageLabels = {
+      centers: 'Stage 1: Centers',
+      edges: 'Stage 2: Edges',
+      parity: 'Stage 3: Parity',
+      finish: 'Stage 4: Finish'
+    };
+    if (options.source === 'ai' && options.metadata?.stages) {
+      this.solutionSteps = options.metadata.stages
+        .filter(s => s.moves.length > 0)
+        .map(s => ({ name: stageLabels[s.name] || s.name, moves: s.moves }));
+    } else {
+      this.solutionSteps = groupSolutionSteps(this.solutionMoves);
+    }
 
     const solverCard = document.getElementById('solver-card');
     solverCard.classList.add('active');
