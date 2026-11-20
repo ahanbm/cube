@@ -18,6 +18,7 @@ set -euo pipefail
 ITERATIONS="${ITERATIONS:-60000}"
 RUN_DIR="${RUN_DIR:-runs/4x4-stage2-l40}"
 MAX_SCRAMBLE="${MAX_SCRAMBLE:-25}"
+STAGE2_MAX_SCRAMBLE="${STAGE2_MAX_SCRAMBLE:-100}"  # centers-solved half; needs ~100 steps to scramble the edges
 BATCH_SIZE="${BATCH_SIZE:-10000}"
 TARGET_CHUNK="${TARGET_CHUNK:-0}"
 HIDDEN1="${HIDDEN1:-1000}"
@@ -56,7 +57,7 @@ while [[ $# -gt 0 ]]; do
             echo "  ITERATIONS           Target total iterations (default: 60000, ~2.5 hrs on L40)"
             echo ""
             echo "Environment overrides:"
-            echo "  RUN_DIR, MAX_SCRAMBLE, BATCH_SIZE, TARGET_CHUNK, HIDDEN1, HIDDEN2,"
+            echo "  RUN_DIR, MAX_SCRAMBLE, STAGE2_MAX_SCRAMBLE, BATCH_SIZE, TARGET_CHUNK, HIDDEN1, HIDDEN2,"
             echo "  NUM_BLOCKS, UPDATE_REL_THRESHOLD, EVAL_INTERVAL, CHECKPOINT_INTERVAL,"
             echo "  MATMUL_PRECISION, DEVICE"
             exit 0
@@ -115,6 +116,7 @@ else
         --iterations "$ITERATIONS"
         --batch-size "$BATCH_SIZE"
         --max-scramble "$MAX_SCRAMBLE"
+        --stage2-max-scramble "$STAGE2_MAX_SCRAMBLE"
         --target-chunk "$TARGET_CHUNK"
         --hidden1 "$HIDDEN1"
         --hidden2 "$HIDDEN2"
@@ -142,7 +144,7 @@ else
 echo " - Iterations:         $ITERATIONS"
 echo " - Est. L40 Runtime:   ~${EST_MIN_HRS} to ${EST_MAX_HRS} hours (at ~0.13-0.16s/iter)"
 echo " - Batch Size:         $BATCH_SIZE (target_chunk=$TARGET_CHUNK)"
-echo " - Max Scramble Depth: $MAX_SCRAMBLE"
+echo " - Max Scramble Depth: $MAX_SCRAMBLE (centers-solved half: $STAGE2_MAX_SCRAMBLE)"
 echo " - Network:            ${HIDDEN1} -> ${HIDDEN2}, ${NUM_BLOCKS} res blocks"
 echo " - Rel Target Sync:    $UPDATE_REL_THRESHOLD"
 fi
