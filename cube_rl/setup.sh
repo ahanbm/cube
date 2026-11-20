@@ -9,7 +9,8 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-cd "$SCRIPT_DIR"
+REPO_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+cd "$REPO_DIR"
 
 echo "===================================================================="
 echo " Setting up Environment for Cube RL (NVIDIA L40 / CUDA)"
@@ -35,7 +36,7 @@ fi
 # 3. Create Virtual Environment (.venv)
 VENV_DIR="${SCRIPT_DIR}/.venv"
 if [ ! -d "$VENV_DIR" ]; then
-    echo "Creating virtual environment at .venv..."
+    echo "Creating virtual environment at $VENV_DIR..."
     if command -v virtualenv &>/dev/null; then
         virtualenv "$VENV_DIR"
     elif python3 -m venv --help &>/dev/null; then
@@ -103,10 +104,10 @@ echo "===================================================================="
 echo " Setup Complete!"
 echo "===================================================================="
 echo "To activate the environment in your current shell:"
-echo "  source .venv/bin/activate"
+echo "  source cube_rl/.venv/bin/activate"
 echo ""
 echo "To run training:"
-echo "  ./train_3x3_l40.sh               # Run in background"
-echo "  ./train_3x3_l40.sh --foreground  # Run in foreground"
-echo "  ./train_3x3_l40.sh --foreground 20  # Quick test with 20 iterations"
+echo "  ./cube_rl/train_3x3_l40.sh               # Run in background"
+echo "  ./cube_rl/train_3x3_l40.sh --foreground  # Run in foreground"
+echo "  ./cube_rl/train_3x3_l40.sh --foreground 20  # Quick test with 20 iterations"
 echo "===================================================================="
