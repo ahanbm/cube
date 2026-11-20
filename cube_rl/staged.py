@@ -135,6 +135,7 @@ class StagedSolver:
         cls,
         *,
         centers=None,
+        edges=None,
         finish=None,
         device: str | None = "cpu",
         **kwargs,
@@ -149,6 +150,15 @@ class StagedSolver:
                 )
             trainer.net.eval()
             kwargs["centers"] = net_heuristic(trainer.net, view=trainer.view)
+        if edges is not None:
+            trainer = DaviTrainer.from_checkpoint(edges, device=device)
+            if trainer.config.n != 4 or trainer.config.stage != "edges":
+                raise ValueError(
+                    f"edges stage needs a 4x4 stage='edges' network, "
+                    f"got N={trainer.config.n}, stage={trainer.config.stage!r}"
+                )
+            trainer.net.eval()
+            kwargs["edges"] = net_heuristic(trainer.net, view=trainer.view)
         if finish is not None:
             trainer = DaviTrainer.from_checkpoint(finish, device=device)
             if trainer.config.n != 3 or trainer.config.stage is not None:
@@ -208,6 +218,7 @@ def main(argv=None):
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--centers-checkpoint", help="trained 4x4 stage-1 (centers) DAVI checkpoint")
+    parser.add_argument("--edges-checkpoint", help="trained 4x4 stage-2 (edges) DAVI checkpoint")
     parser.add_argument("--finish-checkpoint", help="trained 3x3 DAVI checkpoint for the finish stage")
     parser.add_argument("--weight", type=float, default=SearchSettings.weight)
     parser.add_argument("--batch-size", type=int, default=SearchSettings.batch_size)
@@ -218,6 +229,7 @@ def main(argv=None):
     settings = SearchSettings(args.weight, args.batch_size, args.max_nodes, args.time_limit)
     solver = StagedSolver.from_checkpoints(
         centers=args.centers_checkpoint,
+        edges=args.edges_checkpoint,
         finish=args.finish_checkpoint,
         device=args.device,
         settings=settings,
