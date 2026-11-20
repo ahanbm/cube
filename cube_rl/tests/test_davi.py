@@ -333,3 +333,18 @@ def test_stage2_edges_samples_mix_of_solved_and_unsolved_centers():
     assert batch.shape == (64, 96)
     # The second half comes from _stage2_scrambles, which always preserves centers.
     assert stages.centers_solved(batch[32:]).all()
+
+
+def test_stage2_max_scramble_deepens_only_the_centers_solved_half():
+    import numpy as np
+    from cube_rl import stages
+
+    def paired_fraction(stage2_max_scramble):
+        trainer = DaviTrainer(DaviConfig(n=4, stage="edges", device="cpu", batch_size=400, max_scramble=4,
+                                         stage2_max_scramble=stage2_max_scramble, eval_per_depth=1))
+        half = trainer._sample_training_states()[200:].numpy()
+        assert stages.centers_solved(half).all()
+        return (half[:, stages.wing_indices()] == half[:, stages.wing_partners()]).mean()
+
+    assert paired_fraction(None) > 0.7     # falls back to max_scramble=4
+    assert paired_fraction(100) < 0.4

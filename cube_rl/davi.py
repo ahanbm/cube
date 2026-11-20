@@ -49,6 +49,9 @@ class DaviConfig:
 
     batch_size: int = 10_000
     max_scramble: int = 15                  # K; 2x2 max distance is 11 (HTM)
+    stage2_max_scramble: int | None = field(  # stage="edges": depth cap for the centers-solved
+        default=None, metadata={"type": int}  # half of each batch; None = max_scramble
+    )
     target_chunk: int = 0                   # states per target forward pass; 0 = whole batch
 
     hidden1: int = 1000
@@ -261,7 +264,11 @@ class DaviTrainer:
         s1, _ = self.engine.random_scrambles(
             half, self.config.max_scramble, min_depth=1, generator=self.generator
         )
-        s2 = self._stage2_scrambles(rest, self.config.max_scramble, min_depth=1)
+        # Outer turns never split a wing pair, so this half needs far more steps than
+        # max_scramble to look like a cube after the centers stage (about 20% of wings
+        # paired; 25 steps leaves about 47%).
+        s2 = self._stage2_scrambles(rest, self.config.stage2_max_scramble or self.config.max_scramble,
+                                    min_depth=1)
         return torch.cat([s1, s2], dim=0)
 
     def step(self) -> tuple[torch.Tensor, torch.Tensor]:
