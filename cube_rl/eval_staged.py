@@ -1,6 +1,7 @@
 """Run the staged 4x4 solver on the shared depth-1000 test set.
 
     python -m cube_rl.eval_staged --centers-checkpoint runs/4x4-stage1-l40/checkpoint.pt \\
+        --edges-checkpoint runs/4x4-stage2-l40/checkpoint.pt \\
         --finish-checkpoint runs/3x3-l40-120k/checkpoint.pt --max-nodes 2000000
 
 Uses the same 100 states as cube_rl.tpr and eval_4x4's "ours" set, so the totals
@@ -62,6 +63,7 @@ def summarise(records: list[dict]) -> dict:
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Run the staged 4x4 solver on the shared test set.")
     parser.add_argument("--centers-checkpoint")
+    parser.add_argument("--edges-checkpoint")
     parser.add_argument("--finish-checkpoint")
     parser.add_argument("--count", type=int, default=100)
     parser.add_argument("--depth", type=int, default=1000)
@@ -75,8 +77,9 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     settings = SearchSettings(args.weight, args.batch_size, args.max_nodes, args.time_limit)
-    solver = StagedSolver.from_checkpoints(centers=args.centers_checkpoint, finish=args.finish_checkpoint,
-                                           device=args.device, settings=settings)
+    solver = StagedSolver.from_checkpoints(centers=args.centers_checkpoint, edges=args.edges_checkpoint,
+                                           finish=args.finish_checkpoint, device=args.device,
+                                           settings=settings)
     records = run(solver, make_test_set(args.count, args.depth, args.seed))
     summary = summarise(records)
     print(json.dumps(summary, indent=2))
