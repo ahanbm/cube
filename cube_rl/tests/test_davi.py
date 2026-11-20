@@ -289,3 +289,47 @@ def test_cli_parses_stage_flag():
     assert args == {"resume": None, "n": 4, "stage": "centers"}
     cfg = DaviConfig(**{k: v for k, v in args.items() if k != "resume"})
     assert cfg.n == 4 and cfg.stage == "centers"
+
+
+# --- 4x4 stage 2 (edges) ---------------------------------------------------------
+
+def test_stage2_edges_targets_use_reduced_goal_and_edge_view():
+    from cube_rl import stages
+
+    engine = CubeEngine(4, device="cpu")
+    # Outer turns ("R U") preserve reduction; "Uw" breaks it (1 move away).
+    states = states_from(engine, "", "R U", "Uw", "Rw Uw")
+    targets = compute_targets(
+        engine, ConstantNet(7.0), states,
+        goal=stages.is_reduced, view=stages.edge_view,
+    )
+    assert targets.tolist() == [0.0, 0.0, 1.0, 8.0]
+
+
+def test_stage2_edges_trains_evaluates_and_resumes(tmp_path):
+    cfg = dict(
+        n=4, stage="edges", device="cpu", batch_size=32, max_scramble=4,
+        hidden1=32, hidden2=16, num_blocks=1, iterations=4,
+        update_check_interval=2, update_threshold=1e9,
+        log_interval=2, eval_interval=4, eval_per_depth=2,
+        checkpoint_interval=0, run_dir=str(tmp_path / "stage2"),
+    )
+    trainer = DaviTrainer(DaviConfig(**cfg))
+    assert trainer.net.stem[0].in_features == input_dim(72)
+    trainer.train(iterations=2, echo=quiet)
+
+    resumed = DaviTrainer.from_checkpoint(tmp_path / "stage2" / "checkpoint.pt")
+    assert resumed.config.stage == "edges"
+    assert resumed.iteration == 2
+    resumed.train(echo=quiet)
+    assert resumed.iteration == 4
+
+
+def test_stage2_edges_samples_mix_of_solved_and_unsolved_centers():
+    from cube_rl import stages
+
+    trainer = DaviTrainer(DaviConfig(n=4, stage="edges", device="cpu", batch_size=64, max_scramble=6))
+    batch = trainer._sample_training_states()
+    assert batch.shape == (64, 96)
+    # The second half comes from _stage2_scrambles, which always preserves centers.
+    assert stages.centers_solved(batch[32:]).all()

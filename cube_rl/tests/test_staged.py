@@ -117,3 +117,15 @@ def test_centers_stage_can_use_a_stage1_checkpoint(tmp_path):
 def test_centers_checkpoint_must_be_stage1(tmp_path):
     with pytest.raises(ValueError, match="centers"):
         StagedSolver.from_checkpoints(centers=tiny_checkpoint(tmp_path, 4), device="cpu")
+
+
+def test_edges_stage_can_use_a_stage2_checkpoint(tmp_path):
+    solver = StagedSolver.from_checkpoints(
+        edges=tiny_checkpoint(tmp_path, 4, stage="edges"), device="cpu"
+    )
+    assert_solves(solver, play("Rw U"))
+
+
+def test_edges_checkpoint_must_be_stage2(tmp_path):
+    with pytest.raises(ValueError, match="edges"):
+        StagedSolver.from_checkpoints(edges=tiny_checkpoint(tmp_path, 4, stage="centers"), device="cpu")

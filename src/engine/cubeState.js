@@ -5,7 +5,7 @@ import { MOVE_DEFS, FACES, INVERSE_MOVES } from './constants.js';
  * Representation of a single cubie
  */
 export class Cubie {
-  constructor(id, initialPos) {
+  constructor(id, initialPos, outer = 1) {
     this.id = id;
     this.initialPos = new THREE.Vector3().copy(initialPos);
     this.position = new THREE.Vector3().copy(initialPos);
@@ -14,12 +14,12 @@ export class Cubie {
     // Sticker assignment based on initial position:
     // normal -> original face string ('U', 'D', 'L', 'R', 'F', 'B')
     this.stickers = {};
-    if (initialPos.y === 1)  this.stickers['U'] = new THREE.Vector3(0, 1, 0);
-    if (initialPos.y === -1) this.stickers['D'] = new THREE.Vector3(0, -1, 0);
-    if (initialPos.x === -1) this.stickers['L'] = new THREE.Vector3(-1, 0, 0);
-    if (initialPos.x === 1)  this.stickers['R'] = new THREE.Vector3(1, 0, 0);
-    if (initialPos.z === 1)  this.stickers['F'] = new THREE.Vector3(0, 0, 1);
-    if (initialPos.z === -1) this.stickers['B'] = new THREE.Vector3(0, 0, -1);
+    if (initialPos.y === outer)  this.stickers['U'] = new THREE.Vector3(0, 1, 0);
+    if (initialPos.y === -outer) this.stickers['D'] = new THREE.Vector3(0, -1, 0);
+    if (initialPos.x === -outer) this.stickers['L'] = new THREE.Vector3(-1, 0, 0);
+    if (initialPos.x === outer)  this.stickers['R'] = new THREE.Vector3(1, 0, 0);
+    if (initialPos.z === outer)  this.stickers['F'] = new THREE.Vector3(0, 0, 1);
+    if (initialPos.z === -outer) this.stickers['B'] = new THREE.Vector3(0, 0, -1);
   }
 
   reset() {
@@ -73,19 +73,29 @@ export class CubeState {
   // face moves, stickers and facelet order all work unchanged.
   setSize(size) {
     this.size = size;
-    this.coords = size === 2 ? [-1, 1] : [-1, 0, 1];
+    if (size === 2) {
+      this.coords = [-1, 1];
+      this.outerCoord = 1;
+    } else if (size === 4) {
+      this.coords = [-3, -1, 1, 3];
+      this.outerCoord = 3;
+    } else {
+      this.coords = [-1, 0, 1];
+      this.outerCoord = 1;
+    }
     this.init();
   }
 
   init() {
     this.cubies = [];
     let id = 0;
+    const outer = this.outerCoord;
     for (const x of this.coords) {
       for (const y of this.coords) {
         for (const z of this.coords) {
-          // Skip internal invisible core (0, 0, 0)
-          if (x === 0 && y === 0 && z === 0) continue;
-          this.cubies.push(new Cubie(id++, new THREE.Vector3(x, y, z)));
+          // Skip internal invisible core cubies
+          if (Math.abs(x) < outer && Math.abs(y) < outer && Math.abs(z) < outer) continue;
+          this.cubies.push(new Cubie(id++, new THREE.Vector3(x, y, z), outer));
         }
       }
     }
@@ -99,11 +109,19 @@ export class CubeState {
 
   // Get all cubies on a specific layer (or all cubies if layer is null)
   getCubiesForMove(moveDef) {
-    const { axis, layer } = moveDef;
+    const { axis, layer, wide } = moveDef;
     if (layer === null || layer === undefined) {
       return [...this.cubies];
     }
-    return this.cubies.filter(c => Math.round(c.position[axis]) === layer);
+    let targets;
+    if (this.size === 4) {
+      if (layer === 1) targets = wide ? [3, 1] : [3];
+      else if (layer === -1) targets = wide ? [-3, -1] : [-3];
+      else targets = [];
+    } else {
+      targets = [layer];
+    }
+    return this.cubies.filter(c => targets.includes(Math.round(c.position[axis])));
   }
 
   // Apply a move notation mathematically to the state
@@ -160,8 +178,9 @@ export class CubeState {
    */
   getFacelets() {
     const facelets = { U: [], D: [], L: [], R: [], F: [], B: [] };
-    const up = this.coords;                  // -1 .. 1
-    const down = [...this.coords].reverse(); // 1 .. -1
+    const up = this.coords;                  // -outer .. outer
+    const down = [...this.coords].reverse(); // outer .. -outer
+    const o = this.outerCoord;
 
     const findCubie = (x, y, z) => {
       return this.cubies.find(
@@ -174,7 +193,7 @@ export class CubeState {
     // U face (+Y normal)
     for (const z of up) {
       for (const x of up) {
-        const c = findCubie(x, 1, z);
+        const c = findCubie(x, o, z);
         facelets.U.push(c ? c.getColorFacing(new THREE.Vector3(0, 1, 0)) : 'U');
       }
     }
@@ -182,7 +201,7 @@ export class CubeState {
     // D face (-Y normal)
     for (const z of down) {
       for (const x of up) {
-        const c = findCubie(x, -1, z);
+        const c = findCubie(x, -o, z);
         facelets.D.push(c ? c.getColorFacing(new THREE.Vector3(0, -1, 0)) : 'D');
       }
     }
@@ -190,7 +209,7 @@ export class CubeState {
     // F face (+Z normal)
     for (const y of down) {
       for (const x of up) {
-        const c = findCubie(x, y, 1);
+        const c = findCubie(x, y, o);
         facelets.F.push(c ? c.getColorFacing(new THREE.Vector3(0, 0, 1)) : 'F');
       }
     }
@@ -198,7 +217,7 @@ export class CubeState {
     // B face (-Z normal)
     for (const y of down) {
       for (const x of down) {
-        const c = findCubie(x, y, -1);
+        const c = findCubie(x, y, -o);
         facelets.B.push(c ? c.getColorFacing(new THREE.Vector3(0, 0, -1)) : 'B');
       }
     }
@@ -206,7 +225,7 @@ export class CubeState {
     // L face (-X normal)
     for (const y of down) {
       for (const z of up) {
-        const c = findCubie(-1, y, z);
+        const c = findCubie(-o, y, z);
         facelets.L.push(c ? c.getColorFacing(new THREE.Vector3(-1, 0, 0)) : 'L');
       }
     }
@@ -214,7 +233,7 @@ export class CubeState {
     // R face (+X normal)
     for (const y of down) {
       for (const z of down) {
-        const c = findCubie(1, y, z);
+        const c = findCubie(o, y, z);
         facelets.R.push(c ? c.getColorFacing(new THREE.Vector3(1, 0, 0)) : 'R');
       }
     }

@@ -132,12 +132,13 @@ export class RubiksRenderer {
     const theme = COLOR_THEMES[this.currentThemeName] || COLOR_THEMES.classic;
     this.cubieMeshes = new Map(); // id -> Group
 
-    // 2x2 cubies sit at -1 and 1, so they are drawn twice as big (4 units across),
-    // and the whole cube is scaled by 3/4 to match a 3x3 on screen. The pivot
-    // shares the scale so a turning layer keeps it.
-    const unit = this.cubeState.size === 2 ? 2 : 1;
-    this.cubeGroup.scale.setScalar(unit === 2 ? 0.75 : 1);
+    // 2x2 cubies sit at -1 and 1 (4 units across -> scale 0.75 = 3 units).
+    // 4x4 cubies sit at -3, -1, 1, 3 (8 units across -> scale 0.375 = 3 units).
+    const unit = this.cubeState.size === 3 ? 1 : 2;
+    const scale = this.cubeState.size === 2 ? 0.75 : this.cubeState.size === 4 ? 0.375 : 1;
+    this.cubeGroup.scale.setScalar(scale);
     this.pivotGroup.scale.copy(this.cubeGroup.scale);
+    const outer = this.cubeState.outerCoord;
 
     // Base cubie geometry with rounded appearance
     const cubieSize = unit - 0.04;
@@ -191,22 +192,22 @@ export class RubiksRenderer {
         cubieRoot.add(stickerMesh);
       };
 
-      if (initialPos.y === 1) {
+      if (initialPos.y === outer) {
         addSticker('U', new THREE.Vector3(0, 1, 0), { x: -Math.PI / 2, y: 0, z: 0 });
       }
-      if (initialPos.y === -1) {
+      if (initialPos.y === -outer) {
         addSticker('D', new THREE.Vector3(0, -1, 0), { x: Math.PI / 2, y: 0, z: 0 });
       }
-      if (initialPos.x === -1) {
+      if (initialPos.x === -outer) {
         addSticker('L', new THREE.Vector3(-1, 0, 0), { x: 0, y: -Math.PI / 2, z: 0 });
       }
-      if (initialPos.x === 1) {
+      if (initialPos.x === outer) {
         addSticker('R', new THREE.Vector3(1, 0, 0), { x: 0, y: Math.PI / 2, z: 0 });
       }
-      if (initialPos.z === 1) {
+      if (initialPos.z === outer) {
         addSticker('F', new THREE.Vector3(0, 0, 1), { x: 0, y: 0, z: 0 });
       }
-      if (initialPos.z === -1) {
+      if (initialPos.z === -outer) {
         addSticker('B', new THREE.Vector3(0, 0, -1), { x: 0, y: Math.PI, z: 0 });
       }
 
@@ -470,109 +471,65 @@ export class RubiksRenderer {
 
     const normal = this.dragNormal;
     const pos = this.dragCubiePos;
+    const is4x4 = this.cubeState.size === 4;
+
+    // Pick outer/mid/wide move from a coordinate along the turn axis.
+    const pick = (layer, posMove, midMove, negMove) => {
+      if (is4x4) {
+        if (layer === 3) return posMove;
+        if (layer === 1) return posMove[0] + 'w' + posMove.slice(1);
+        if (layer === -1) return negMove[0] + 'w' + negMove.slice(1);
+        if (layer === -3) return negMove;
+        return null;
+      }
+      if (layer === 1) return posMove;
+      if (layer === 0) return midMove;
+      if (layer === -1) return negMove;
+      return null;
+    };
 
     // Determine the dominant drag axis on the face plane
     if (Math.abs(normal.y) > 0.8) {
-      // Top (y=1) or Bottom (y=-1) Face
-      // Tangents: X and Z
       if (Math.abs(projectedDrag.x) > Math.abs(projectedDrag.z)) {
-        // Drag along X -> turns Z slices (F, S, B)
         const isPositive = projectedDrag.x > 0;
         const zLayer = Math.round(pos.z);
-        if (normal.y > 0) {
-          // Top face (+Y)
-          if (zLayer === 1) return isPositive ? "F'" : "F";
-          if (zLayer === 0) return isPositive ? "S'" : "S";
-          if (zLayer === -1) return isPositive ? "B" : "B'";
-        } else {
-          // Bottom face (-Y)
-          if (zLayer === 1) return isPositive ? "F" : "F'";
-          if (zLayer === 0) return isPositive ? "S" : "S'";
-          if (zLayer === -1) return isPositive ? "B'" : "B";
-        }
+        return normal.y > 0
+          ? pick(zLayer, isPositive ? "F'" : "F", isPositive ? "S'" : "S", isPositive ? "B" : "B'")
+          : pick(zLayer, isPositive ? "F" : "F'", isPositive ? "S" : "S'", isPositive ? "B'" : "B");
       } else {
-        // Drag along Z -> turns X slices (L, M, R)
         const isPositive = projectedDrag.z > 0;
         const xLayer = Math.round(pos.x);
-        if (normal.y > 0) {
-          // Top face (+Y)
-          if (xLayer === 1) return isPositive ? "R" : "R'";
-          if (xLayer === 0) return isPositive ? "M'" : "M";
-          if (xLayer === -1) return isPositive ? "L'" : "L";
-        } else {
-          // Bottom face (-Y)
-          if (xLayer === 1) return isPositive ? "R'" : "R";
-          if (xLayer === 0) return isPositive ? "M" : "M'";
-          if (xLayer === -1) return isPositive ? "L" : "L'";
-        }
+        return normal.y > 0
+          ? pick(xLayer, isPositive ? "R" : "R'", isPositive ? "M'" : "M", isPositive ? "L'" : "L")
+          : pick(xLayer, isPositive ? "R'" : "R", isPositive ? "M" : "M'", isPositive ? "L" : "L'");
       }
     } else if (Math.abs(normal.z) > 0.8) {
-      // Front (z=1) or Back (z=-1) Face
-      // Tangents: X and Y
       if (Math.abs(projectedDrag.x) > Math.abs(projectedDrag.y)) {
-        // Drag along X -> turns Y slices (U, E, D)
         const isPositive = projectedDrag.x > 0;
         const yLayer = Math.round(pos.y);
-        if (normal.z > 0) {
-          // Front face (+Z)
-          if (yLayer === 1) return isPositive ? "U'" : "U";
-          if (yLayer === 0) return isPositive ? "E" : "E'";
-          if (yLayer === -1) return isPositive ? "D" : "D'";
-        } else {
-          // Back face (-Z)
-          if (yLayer === 1) return isPositive ? "U" : "U'";
-          if (yLayer === 0) return isPositive ? "E'" : "E";
-          if (yLayer === -1) return isPositive ? "D'" : "D";
-        }
+        return normal.z > 0
+          ? pick(yLayer, isPositive ? "U'" : "U", isPositive ? "E" : "E'", isPositive ? "D" : "D'")
+          : pick(yLayer, isPositive ? "U" : "U'", isPositive ? "E'" : "E", isPositive ? "D'" : "D");
       } else {
-        // Drag along Y -> turns X slices (L, M, R)
         const isPositive = projectedDrag.y > 0;
         const xLayer = Math.round(pos.x);
-        if (normal.z > 0) {
-          // Front face (+Z)
-          if (xLayer === 1) return isPositive ? "R" : "R'";
-          if (xLayer === 0) return isPositive ? "M'" : "M";
-          if (xLayer === -1) return isPositive ? "L'" : "L";
-        } else {
-          // Back face (-Z)
-          if (xLayer === 1) return isPositive ? "R'" : "R";
-          if (xLayer === 0) return isPositive ? "M" : "M'";
-          if (xLayer === -1) return isPositive ? "L" : "L'";
-        }
+        return normal.z > 0
+          ? pick(xLayer, isPositive ? "R" : "R'", isPositive ? "M'" : "M", isPositive ? "L'" : "L")
+          : pick(xLayer, isPositive ? "R'" : "R", isPositive ? "M" : "M'", isPositive ? "L" : "L'");
       }
     } else if (Math.abs(normal.x) > 0.8) {
-      // Left (x=-1) or Right (x=1) Face
-      // Tangents: Z and Y
       if (Math.abs(projectedDrag.z) > Math.abs(projectedDrag.y)) {
-        // Drag along Z -> turns Y slices (U, E, D)
         const isPositive = projectedDrag.z > 0;
         const yLayer = Math.round(pos.y);
-        if (normal.x > 0) {
-          // Right face (+X)
-          if (yLayer === 1) return isPositive ? "U" : "U'";
-          if (yLayer === 0) return isPositive ? "E'" : "E";
-          if (yLayer === -1) return isPositive ? "D'" : "D";
-        } else {
-          // Left face (-X)
-          if (yLayer === 1) return isPositive ? "U'" : "U";
-          if (yLayer === 0) return isPositive ? "E" : "E'";
-          if (yLayer === -1) return isPositive ? "D" : "D'";
-        }
+        return normal.x > 0
+          ? pick(yLayer, isPositive ? "U" : "U'", isPositive ? "E'" : "E", isPositive ? "D'" : "D")
+          : pick(yLayer, isPositive ? "U'" : "U", isPositive ? "E" : "E'", isPositive ? "D" : "D'");
       } else {
-        // Drag along Y -> turns Z slices (F, S, B)
         const isPositive = projectedDrag.y > 0;
         const zLayer = Math.round(pos.z);
-        if (normal.x > 0) {
-          // Right face (+X)
-          if (zLayer === 1) return isPositive ? "F'" : "F";
-          if (zLayer === 0) return isPositive ? "S'" : "S";
-          if (zLayer === -1) return isPositive ? "B" : "B'";
-        } else {
-          // Left face (-X)
-          if (zLayer === 1) return isPositive ? "F" : "F'";
-          if (zLayer === 0) return isPositive ? "S" : "S'";
-          if (zLayer === -1) return isPositive ? "B'" : "B";
-        }
+        return normal.x > 0
+          ? pick(zLayer, isPositive ? "F'" : "F", isPositive ? "S'" : "S", isPositive ? "B" : "B'")
+          : pick(zLayer, isPositive ? "F" : "F'", isPositive ? "S" : "S'", isPositive ? "B'" : "B");
       }
     }
 
