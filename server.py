@@ -21,7 +21,10 @@ from cube_rl.search import bwas, net_heuristic
 from cube_rl.heuristics import exact_heuristic
 from cube_rl.bfs import exact_table
 from cube_rl.serve import parse_facelets, solve as solve_2x2
+from cube_rl.staged import StagedSolver
+from cube_rl.coords import FACE_ORDER
 from cube_rl.davi import DaviTrainer
+import numpy as np
 
 app = Flask(__name__)
 
@@ -58,6 +61,17 @@ if heuristic_2x2 is None:
     heuristic_2x2 = exact_heuristic(table_2x2)
     print("2x2 solver loaded with exact distance table fallback.")
 
+# Load 4x4 staged solver (centers, edges, finish checkpoints if present, else hand-written)
+CENTERS_4X4 = os.environ.get("CUBE_4X4_CENTERS_CHECKPOINT", "runs/4x4-stage1-l40/checkpoint.pt")
+EDGES_4X4 = os.environ.get("CUBE_4X4_EDGES_CHECKPOINT", "runs/4x4-stage2-l40/checkpoint.pt")
+staged_4x4_checkpoints = {
+    "centers": CENTERS_4X4 if Path(CENTERS_4X4).exists() else None,
+    "edges": EDGES_4X4 if Path(EDGES_4X4).exists() else None,
+    "finish": CHECKPOINT_PATH if Path(CHECKPOINT_PATH).exists() else None,
+}
+staged_4x4 = StagedSolver.from_checkpoints(**staged_4x4_checkpoints, device=DEVICE)
+print(f"4x4 StagedSolver loaded (checkpoints={staged_4x4_checkpoints})")
+
 
 
 @app.route("/api/status", methods=["GET"])
@@ -71,6 +85,7 @@ def get_status():
         "device": str(solver.device),
         "num_stickers": solver.engine.num_stickers,
         "num_moves": solver.engine.num_moves,
+        "staged_4x4": {k: (v is not None) for k, v in staged_4x4_checkpoints.items()},
     })
 
 
@@ -116,6 +131,44 @@ def solve():
             return jsonify(sol)
         except Exception as e:
             return jsonify({"error": str(e)}), 400
+
+    # 4x4 solve request: 96 ints (0-5) or 96 face letters (U..B)
+    if facelets is not None and len(facelets) == 96:
+        try:
+            if isinstance(facelets, str):
+                state_4x4 = parse_facelets(facelets, staged_4x4.engine4).cpu().numpy()
+            else:
+                state_4x4 = np.asarray(facelets, dtype=np.uint8)
+                if state_4x4.shape != (96,) or np.any(state_4x4 > 5):
+                    raise ValueError("Invalid 4x4 'facelets': expected 96 ints in 0..5.")
+            res = staged_4x4.solve(state_4x4)
+            total_sec = sum(s.seconds for s in res.stages)
+            total_nodes = sum(s.nodes for s in res.stages)
+            return jsonify({
+                "success": res.solved,
+                "moves": res.path,
+                "steps": len(res.path),
+                "seconds": round(total_sec, 3),
+                "time_ms": round(total_sec * 1000, 2),
+                "expansions": total_nodes,
+                "predicted_cost": len(res.path),
+                "method_used": "Staged 4x4 (BWAS)",
+                "failed_stage": res.failed_stage,
+                "stages": [
+                    {
+                        "name": s.name,
+                        "solved": s.solved,
+                        "moves": s.path,
+                        "nodes": s.nodes,
+                        "seconds": round(s.seconds, 3),
+                    }
+                    for s in res.stages
+                ],
+            })
+        except ValueError as e:
+            return jsonify({"error": str(e)}), 400
+        except Exception as e:
+            return jsonify({"error": str(e)}), 500
 
     state = None
     if facelets:

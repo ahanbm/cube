@@ -90,6 +90,31 @@ export const MOVE_DEFS = {
   "B'": { axis: 'z', layer: -1, angle: -Math.PI / 2 },
   'B2': { axis: 'z', layer: -1, angle:  Math.PI },
 
+  // 4x4 Wide moves (outer + adjacent inner layer)
+  'Uw':  { axis: 'y', layer:  1, wide: true, angle: -Math.PI / 2 },
+  "Uw'": { axis: 'y', layer:  1, wide: true, angle:  Math.PI / 2 },
+  'Uw2': { axis: 'y', layer:  1, wide: true, angle: -Math.PI },
+
+  'Dw':  { axis: 'y', layer: -1, wide: true, angle:  Math.PI / 2 },
+  "Dw'": { axis: 'y', layer: -1, wide: true, angle: -Math.PI / 2 },
+  'Dw2': { axis: 'y', layer: -1, wide: true, angle:  Math.PI },
+
+  'Lw':  { axis: 'x', layer: -1, wide: true, angle:  Math.PI / 2 },
+  "Lw'": { axis: 'x', layer: -1, wide: true, angle: -Math.PI / 2 },
+  'Lw2': { axis: 'x', layer: -1, wide: true, angle:  Math.PI },
+
+  'Rw':  { axis: 'x', layer:  1, wide: true, angle: -Math.PI / 2 },
+  "Rw'": { axis: 'x', layer:  1, wide: true, angle:  Math.PI / 2 },
+  'Rw2': { axis: 'x', layer:  1, wide: true, angle: -Math.PI },
+
+  'Fw':  { axis: 'z', layer:  1, wide: true, angle: -Math.PI / 2 },
+  "Fw'": { axis: 'z', layer:  1, wide: true, angle:  Math.PI / 2 },
+  'Fw2': { axis: 'z', layer:  1, wide: true, angle: -Math.PI },
+
+  'Bw':  { axis: 'z', layer: -1, wide: true, angle:  Math.PI / 2 },
+  "Bw'": { axis: 'z', layer: -1, wide: true, angle: -Math.PI / 2 },
+  'Bw2': { axis: 'z', layer: -1, wide: true, angle:  Math.PI },
+
   // Middle Slice M (between L and R, follows L direction)
   'M':  { axis: 'x', layer: 0, angle:  Math.PI / 2 },
   "M'": { axis: 'x', layer: 0, angle: -Math.PI / 2 },
@@ -135,6 +160,12 @@ export const INVERSE_MOVES = {
   'R': "R'", "R'": 'R', 'R2': 'R2',
   'F': "F'", "F'": 'F', 'F2': 'F2',
   'B': "B'", "B'": 'B', 'B2': 'B2',
+  'Uw': "Uw'", "Uw'": 'Uw', 'Uw2': 'Uw2',
+  'Dw': "Dw'", "Dw'": 'Dw', 'Dw2': 'Dw2',
+  'Lw': "Lw'", "Lw'": 'Lw', 'Lw2': 'Lw2',
+  'Rw': "Rw'", "Rw'": 'Rw', 'Rw2': 'Rw2',
+  'Fw': "Fw'", "Fw'": 'Fw', 'Fw2': 'Fw2',
+  'Bw': "Bw'", "Bw'": 'Bw', 'Bw2': 'Bw2',
   'M': "M'", "M'": 'M', 'M2': 'M2',
   'E': "E'", "E'": 'E', 'E2': 'E2',
   'S': "S'", "S'": 'S', 'S2': 'S2',
