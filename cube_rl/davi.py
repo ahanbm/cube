@@ -35,9 +35,13 @@ from .engine import CubeEngine
 from .model import CostToGoNet
 
 
+SUPPORTED_STAGES = frozenset({"centers", "edges"})
+
+
 @dataclass
 class DaviConfig:
     n: int = 2
+    stage: str | None = None                # None = full cube; "centers" = stage 1; "edges" = stage 2
     tokens: tuple[str, ...] | None = None   # default: the full standard move set
     device: str | None = None               # default: cuda -> mps -> cpu
     seed: int = 0
@@ -45,6 +49,9 @@ class DaviConfig:
 
     batch_size: int = 10_000
     max_scramble: int = 15                  # K; 2x2 max distance is 11 (HTM)
+    stage2_max_scramble: int | None = field(  # stage="edges": depth cap for the centers-solved
+        default=None, metadata={"type": int}  # half of each batch; None = max_scramble
+    )
     target_chunk: int = 0                   # states per target forward pass; 0 = whole batch
 
     hidden1: int = 1000
@@ -70,10 +77,38 @@ class DaviConfig:
     def __post_init__(self):
         if self.tokens is not None:
             self.tokens = tuple(self.tokens)
+        if self.stage is not None:
+            if self.stage not in SUPPORTED_STAGES:
+                raise ValueError(
+                    f"unsupported stage {self.stage!r}; expected one of {sorted(SUPPORTED_STAGES)}"
+                )
+            if self.n != 4:
+                raise ValueError(f"stage {self.stage!r} is only defined for N=4, got N={self.n}")
+
+
+def _resolve_stage(stage: str | None, engine: CubeEngine):
+    """Return (goal_fn, view_fn, num_input_stickers) for `stage`."""
+    if stage is None:
+        return engine.is_goal, None, engine.num_stickers
+    if stage == "centers":
+        from . import stages
+        return stages.centers_solved, stages.center_view, len(stages.center_indices())
+    if stage == "edges":
+        from . import stages
+        return stages.is_reduced, stages.edge_view, len(stages._edge_view_indices())
+    raise ValueError(f"unsupported stage {stage!r}")
 
 
 @torch.no_grad()
-def compute_targets(engine: CubeEngine, net, states: torch.Tensor, chunk: int = 0) -> torch.Tensor:
+def compute_targets(
+    engine: CubeEngine,
+    net,
+    states: torch.Tensor,
+    chunk: int = 0,
+    *,
+    goal=None,
+    view=None,
+) -> torch.Tensor:
     """One-step Bellman targets, (B,). `net` is evaluated in eval mode.
 
     Network outputs are clamped at zero: cost-to-go cannot be negative, and an
@@ -81,6 +116,8 @@ def compute_targets(engine: CubeEngine, net, states: torch.Tensor, chunk: int = 
     """
     was_training = net.training
     net.eval()
+    goal = goal or engine.is_goal
+    encode = (lambda x: one_hot(view(x))) if view is not None else one_hot
     try:
         chunk = chunk or states.shape[0]
         targets = []
@@ -88,9 +125,9 @@ def compute_targets(engine: CubeEngine, net, states: torch.Tensor, chunk: int = 
             batch = states[start:start + chunk]
             successors = engine.expand(batch)
             b, m, s = successors.shape
-            costs = net(one_hot(successors.reshape(b * m, s))).view(b, m).clamp_min(0)
-            costs = costs.masked_fill(engine.is_goal(successors), 0.0)
-            y = (1.0 + costs.min(dim=1).values).masked_fill(engine.is_goal(batch), 0.0)
+            costs = net(encode(successors.reshape(b * m, s))).view(b, m).clamp_min(0)
+            costs = costs.masked_fill(goal(successors), 0.0)
+            y = (1.0 + costs.min(dim=1).values).masked_fill(goal(batch), 0.0)
             targets.append(y)
         return torch.cat(targets)
     finally:
@@ -98,7 +135,15 @@ def compute_targets(engine: CubeEngine, net, states: torch.Tensor, chunk: int = 
 
 
 @torch.no_grad()
-def greedy_solve(engine: CubeEngine, net, states: torch.Tensor, max_steps: int):
+def greedy_solve(
+    engine: CubeEngine,
+    net,
+    states: torch.Tensor,
+    max_steps: int,
+    *,
+    goal=None,
+    view=None,
+):
     """Follow argmin cost-to-go from each state. Returns (solved, steps), both (B,).
 
     A sanity check that the heuristic carries usable signal, not the real solver —
@@ -106,9 +151,11 @@ def greedy_solve(engine: CubeEngine, net, states: torch.Tensor, max_steps: int):
     """
     was_training = net.training
     net.eval()
+    goal = goal or engine.is_goal
+    encode = (lambda x: one_hot(view(x))) if view is not None else one_hot
     try:
         states = states.clone()
-        solved = engine.is_goal(states)
+        solved = goal(states)
         steps = torch.zeros(states.shape[0], dtype=torch.long, device=states.device)
         for _ in range(max_steps):
             active = (~solved).nonzero().squeeze(1)
@@ -116,12 +163,12 @@ def greedy_solve(engine: CubeEngine, net, states: torch.Tensor, max_steps: int):
                 break
             successors = engine.expand(states[active])
             b, m, s = successors.shape
-            costs = net(one_hot(successors.reshape(b * m, s))).view(b, m)
-            costs = costs.masked_fill(engine.is_goal(successors), float("-inf"))
+            costs = net(encode(successors.reshape(b * m, s))).view(b, m)
+            costs = costs.masked_fill(goal(successors), float("-inf"))
             chosen = successors[torch.arange(b, device=states.device), costs.argmin(dim=1)]
             states[active] = chosen
             steps[active] += 1
-            solved[active] = engine.is_goal(chosen)
+            solved[active] = goal(chosen)
         return solved, steps
     finally:
         net.train(was_training)
@@ -134,13 +181,15 @@ class DaviTrainer:
 
         self.engine = CubeEngine(config.n, tokens=config.tokens, device=config.device)
         self.device = self.engine.device
+        self.goal, self.view, self.view_stickers = _resolve_stage(config.stage, self.engine)
+        self._stage2_perms = self._build_stage2_perms() if config.stage == "edges" else None
 
         if self.device.type == "cuda" and self.config.matmul_precision:
             if hasattr(torch, "set_float32_matmul_precision"):
                 torch.set_float32_matmul_precision(self.config.matmul_precision)
 
         self.net = CostToGoNet(
-            input_dim(self.engine.num_stickers), config.hidden1, config.hidden2, config.num_blocks
+            input_dim(self.view_stickers), config.hidden1, config.hidden2, config.num_blocks
         ).to(self.device)
         self.target_net = copy.deepcopy(self.net).eval()
         for p in self.target_net.parameters():
@@ -158,6 +207,9 @@ class DaviTrainer:
 
         self.eval_states, self.eval_depths = self._build_eval_set()
 
+    def _encode(self, states: torch.Tensor) -> torch.Tensor:
+        return one_hot(self.view(states)) if self.view is not None else one_hot(states)
+
     def _build_eval_set(self):
         """Fixed states at each exact scramble depth, drawn from a separate RNG stream."""
         generator = torch.Generator().manual_seed(self.config.seed + 10_000)
@@ -174,15 +226,61 @@ class DaviTrainer:
     def run_dir(self) -> Path:
         return Path(self.config.run_dir)
 
+    def _build_stage2_perms(self) -> torch.Tensor:
+        """Outer turns + center-preserving macros as (P, 96) long tensor on device."""
+        import numpy as np
+        from . import stages
+        from .moves import move_table
+
+        table = move_table(4)
+        perms = np.stack(
+            [table[t] for t in table.tokens if "w" not in t]
+            + [stages._alg_perm(m) for m in stages.CENTER_PRESERVING_MACROS]
+        )
+        return torch.as_tensor(perms, dtype=torch.long, device=self.device)
+
+    def _stage2_scrambles(self, batch: int, max_depth: int, min_depth: int = 1) -> torch.Tensor:
+        """Variable-depth scrambles preserving centers, using `self.generator`."""
+        perms = self._stage2_perms
+        depths = torch.randint(min_depth, max_depth + 1, (batch,), generator=self.generator)
+        choices = torch.randint(0, len(perms), (max_depth, batch), generator=self.generator)
+        depths, choices = depths.to(self.device), choices.to(self.device)
+
+        states = self.engine.solved(batch)
+        for step in range(max_depth):
+            active = (depths > step).unsqueeze(1)
+            next_states = states.gather(1, perms[choices[step]])
+            states = torch.where(active, next_states, states)
+        return states
+
+    def _sample_training_states(self) -> torch.Tensor:
+        if self._stage2_perms is None:
+            states, _ = self.engine.random_scrambles(
+                self.config.batch_size, self.config.max_scramble, min_depth=1, generator=self.generator
+            )
+            return states
+        half = self.config.batch_size // 2
+        rest = self.config.batch_size - half
+        s1, _ = self.engine.random_scrambles(
+            half, self.config.max_scramble, min_depth=1, generator=self.generator
+        )
+        # Outer turns never split a wing pair, so this half needs far more steps than
+        # max_scramble to look like a cube after the centers stage (about 20% of wings
+        # paired; 25 steps leaves about 47%).
+        s2 = self._stage2_scrambles(rest, self.config.stage2_max_scramble or self.config.max_scramble,
+                                    min_depth=1)
+        return torch.cat([s1, s2], dim=0)
+
     def step(self) -> tuple[torch.Tensor, torch.Tensor]:
         """One DAVI iteration. Returns (loss, mean target), both still on the device."""
-        states, _ = self.engine.random_scrambles(
-            self.config.batch_size, self.config.max_scramble, min_depth=1, generator=self.generator
+        states = self._sample_training_states()
+        targets = compute_targets(
+            self.engine, self.target_net, states, self.config.target_chunk,
+            goal=self.goal, view=self.view,
         )
-        targets = compute_targets(self.engine, self.target_net, states, self.config.target_chunk)
 
         self.net.train()
-        loss = F.mse_loss(self.net(one_hot(states)), targets)
+        loss = F.mse_loss(self.net(self._encode(states)), targets)
         self.optimizer.zero_grad(set_to_none=True)
         loss.backward()
         self.optimizer.step()
@@ -221,11 +319,12 @@ class DaviTrainer:
         """Mean predicted cost-to-go and greedy solve rate at each scramble depth."""
         was_training = self.net.training
         self.net.eval()
-        predicted = self.net(one_hot(self.eval_states))
+        predicted = self.net(self._encode(self.eval_states))
         self.net.train(was_training)
 
         solved, steps = greedy_solve(
-            self.engine, self.net, self.eval_states, max_steps=2 * self.config.max_scramble
+            self.engine, self.net, self.eval_states, max_steps=2 * self.config.max_scramble,
+            goal=self.goal, view=self.view,
         )
 
         report = {"depth": [], "mean_cost_to_go": [], "greedy_solved": [], "greedy_steps": []}
@@ -245,7 +344,8 @@ class DaviTrainer:
         total = iterations if iterations is not None else self.config.iterations
         self.run_dir.mkdir(parents=True, exist_ok=True)
         (self.run_dir / "config.json").write_text(json.dumps(asdict(self.config), indent=2))
-        echo(f"training N={self.config.n} on {self.device} with {self.engine.num_moves} moves, "
+        stage_desc = f" stage={self.config.stage}" if self.config.stage else ""
+        echo(f"training N={self.config.n}{stage_desc} on {self.device} with {self.engine.num_moves} moves, "
              f"iterations {self.iteration} -> {total}")
 
         log_sum = torch.zeros((), device=self.device)
