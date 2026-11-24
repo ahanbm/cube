@@ -173,8 +173,19 @@ states, so epochs ≈ millions of training examples.
    ```
    Other settings: `HD1`, `HD2`, `NRD` (default 1010, 592, 4: model 444's architecture), `BATCH`,
    `K_MAX`, `LR`. `budget.json` records the model id, epochs, training examples and GPU-hours used.
-   Weights are saved at epochs 1, 2, 4, 8, … and at the last epoch, so if a job is cut off, the last
-   power-of-two epoch can still be evaluated.
+   Weights are saved at epochs 1, 2, 4, 8, … and at the last epoch.
+
+   The `gpu` partition is preemptible: a lab's own partition (higher priority tier) can take its node
+   back at any time. `train.sub` therefore trains through `scripts/cayleypy/train_resumable.py`
+   (CayleyPy's own model and Trainer, plus checkpoints). It saves a checkpoint (weights, Adam state,
+   epoch, model id, RNG) every `CKPT_EVERY` epochs (default 100) and when Slurm sends SIGTERM. The
+   job is submitted with `--requeue`, so after a preemption Slurm reruns it under the same job id
+   and it resumes from the checkpoint under the same model id. `gpu_hours` in `budget.json` counts
+   training time summed over attempts. A job that hits its time limit is not requeued, but a new
+   job picks up its checkpoint:
+   ```bash
+   sbatch --time=09:30:00 --export=ALL,EPOCHS=640,OUT=$PWD/runs/cayley-train/<old job id> scripts/cayleypy/train.sub
+   ```
 3. **Evaluate it** exactly like the pretrained model; the job prints the command, e.g.
    ```bash
    sbatch --export=ALL,MODEL_ID=<model id>,EPOCH=640,TEST_SET=santa,LIMIT=20 scripts/cayleypy/eval.sub

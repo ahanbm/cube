@@ -5,15 +5,22 @@
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=32G
 #SBATCH --time=04:00:00
+#SBATCH --requeue
+#SBATCH --open-mode=append
 #SBATCH --output=slurm_out/slurm-%j.out
-# Retrain CayleyPy's 4x4 network from scratch on one RTX 3090 with its own train.py,
-# then record the budget it used. Each epoch trains on ~1M random-walk states, so
-# epochs ~= millions of training examples (the pretrained model 444 used 8192).
+# Retrain CayleyPy's 4x4 network from scratch on one RTX 3090 (its model and Trainer,
+# driven by scripts/cayleypy/train_resumable.py), then record the budget it used.
+# Each epoch trains on ~1M random-walk states, so epochs ~= millions of training
+# examples (the pretrained model 444 used 8192).
 # Settings come from the environment; defaults are model 444's architecture:
 #   EPOCHS=16  HD1=1010  HD2=592  NRD=4  BATCH=10000  K_MAX=45  LR=0.001
-# Weights are saved at epochs 1, 2, 4, 8, ... and at the last epoch. Size EPOCHS to end
-# inside the job's --time; if it's cut off, the last power-of-two epoch can still be
-# evaluated, but budget.json isn't written. From the repo root, for example:
+# Weights are saved at epochs 1, 2, 4, 8, ... and at the last epoch. A checkpoint is
+# saved every CKPT_EVERY epochs (default 100) and when Slurm stops the job, so a
+# preempted job is requeued and resumes where it stopped, under the same model id.
+# gpu_hours in budget.json sums training time over all attempts. Size EPOCHS to end
+# inside --time: a job that hits the limit is not requeued, but it checkpoints, and
+# a new job continues it with OUT=runs/cayley-train/<old job id>.
+# From the repo root, for example:
 #   mkdir -p slurm_out
 #   sbatch --export=ALL,EPOCHS=16 scripts/cayleypy/train.sub              # short run: measures s/epoch
 #   sbatch --time=09:00:00 --export=ALL,EPOCHS=600 scripts/cayleypy/train.sub
@@ -22,36 +29,15 @@ REPO=$PWD
 PY=$REPO/third_party/cayleypy-cube/.venv/bin/python
 [ -x "$PY" ] || { echo "run scripts/cayleypy/setup.sh first (from the repo root)" >&2; exit 1; }
 EPOCHS=${EPOCHS:-16}; HD1=${HD1:-1010}; HD2=${HD2:-592}; NRD=${NRD:-4}
-BATCH=${BATCH:-10000}; K_MAX=${K_MAX:-45}; LR=${LR:-0.001}
-OUT=$REPO/runs/cayley-train/${SLURM_JOB_ID:-local-$(date +%s)}
+BATCH=${BATCH:-10000}; K_MAX=${K_MAX:-45}; LR=${LR:-0.001}; CKPT_EVERY=${CKPT_EVERY:-100}
+OUT=${OUT:-$REPO/runs/cayley-train/${SLURM_JOB_ID:-local-$(date +%s)}}
 mkdir -p "$OUT"
 
-echo "$HOSTNAME"
-nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv | tee "$OUT/gpu.csv"
+echo "$HOSTNAME (attempt $(( ${SLURM_RESTART_COUNT:-0} + 1 )), $(date '+%F %T'))"
+nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv | tee -a "$OUT/gpu.csv"
 
-START=$(date +%s)
-(cd third_party/cayleypy-cube && "$PY" train.py --group_id 2 --target_id 0 --epochs "$EPOCHS" \
-    --hd1 "$HD1" --hd2 "$HD2" --nrd "$NRD" --batch_size "$BATCH" --K_max "$K_MAX" --lr "$LR" --device_id 0)
-END=$(date +%s)
-
-# Find this run's model file: written after START, with these settings.
-"$PY" - "$REPO/third_party/cayleypy-cube/logs" "$OUT" "$START" "$END" <<'EOF'
-import json, shutil, sys
-from pathlib import Path
-logs, out, start, end = Path(sys.argv[1]), Path(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4])
-mine = [p for p in logs.glob("model_p002-t000_*.json") if p.stat().st_mtime >= start]
-assert len(mine) == 1, f"expected one new model file in {logs}, found {[p.name for p in mine]}"
-info = json.loads(mine[0].read_text())
-model_id, epochs, k_max = info["model_id"], info["epochs"], info["K_max"]
-examples = epochs * (1_000_000 // k_max) * (k_max - info["K_min"] + 1)
-seconds = end - start
-summary = {"model_id": model_id, "epochs": epochs, "training_examples": examples,
-           "gpu_hours": round(seconds / 3600, 3), "seconds_per_epoch": round(seconds / epochs, 1),
-           "hd1": info["hd1"], "hd2": info["hd2"], "nrd": info["nrd"], "batch_size": info["batch_size"]}
-shutil.copy(mine[0], out)
-for log in logs.glob(f"train_*_{model_id}.csv"):
-    shutil.copy(log, out)
-(out / "budget.json").write_text(json.dumps(summary, indent=2))
-print(json.dumps(summary, indent=2))
-print(f"evaluate it with: sbatch --export=ALL,MODEL_ID={model_id},EPOCH={epochs},TEST_SET=santa scripts/cayleypy/eval.sub")
-EOF
+# exec, so Slurm's SIGTERM on preemption reaches Python, which checkpoints and exits.
+cd third_party/cayleypy-cube
+exec "$PY" "$REPO/scripts/cayleypy/train_resumable.py" --out "$OUT" --checkpoint-every "$CKPT_EVERY" \
+    --group_id 2 --target_id 0 --epochs "$EPOCHS" --hd1 "$HD1" --hd2 "$HD2" --nrd "$NRD" \
+    --batch_size "$BATCH" --K_max "$K_MAX" --lr "$LR" --device_id 0
