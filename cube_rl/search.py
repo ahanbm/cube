@@ -276,3 +276,117 @@ def bwas(
             heapq.heappush(frontier, (weight * g + h_value, next(tiebreak), node))
 
     return result(False)
+
+
+# --- beam search -------------------------------------------------------------------
+
+def _state_hashes(states: torch.Tensor, weights: torch.Tensor, chunk: int = 1 << 20) -> torch.Tensor:
+    """64-bit hash of each (B, S) uint8 row: a random linear map with int64 wraparound.
+    Two different states collide with probability about 2^-64 per pair. Rows are
+    hashed `chunk` at a time, since widening to int64 takes 8x the states' memory."""
+    if states.shape[0] <= chunk:
+        return (states.long() * weights).sum(dim=1)
+    return torch.cat([(states[i:i + chunk].long() * weights).sum(dim=1)
+                      for i in range(0, states.shape[0], chunk)])
+
+
+def beam_search(
+    engine: CubeEngine,
+    start: torch.Tensor,
+    heuristic: Heuristic,
+    *,
+    goal: GoalTest | None = None,
+    width: int = 100_000,
+    max_steps: int = 100,
+    time_limit: float | None = None,
+    prune: bool = True,
+    chunk: int = 262_144,
+) -> SearchResult:
+    """Beam search from `start`, a single (S,) or (1, S) state, on the engine's device.
+
+    Each step expands every state in the beam by every move, drops duplicates and
+    states already visited, and keeps the `width` children the heuristic ranks
+    lowest. g plays no part, so the search keeps moving forward even where the
+    heuristic is flat; a wide beam keeps enough alternatives that a noisy estimate
+    rarely loses every good line. The goal is tested as children are generated, so
+    the returned path has as many moves as steps taken, but it is not guaranteed
+    shortest. This is the search CayleyPy uses for the whole 4x4.
+
+    The search stops unsolved after `max_steps` steps, after `time_limit` seconds
+    (checked at the start of each step), or if no unvisited child remains.
+    `chunk` caps states per heuristic call, which bounds GPU memory.
+    """
+    if width < 1:
+        raise ValueError(f"width must be at least 1, got {width}")
+    goal = goal or engine.is_goal
+    clock = time.perf_counter()
+    device = engine.device
+    m = engine.num_moves
+
+    generator = torch.Generator().manual_seed(0x5EED)
+    weights = torch.randint(-(2**62), 2**62, (engine.num_stickers,), generator=generator,
+                            dtype=torch.long).to(device)
+    mask = commuting_prune_mask(engine.tokens).to(device) if prune else None
+
+    beam = start.reshape(1, -1).to(device)
+    last_move = torch.full((1,), -1, dtype=torch.long, device=device)
+    parents: list[torch.Tensor] = []   # parents[k][i]: index in beam k of beam k+1's row i
+    moves: list[torch.Tensor] = []     # moves[k][i]: move that produced beam k+1's row i
+    visited = _state_hashes(beam, weights)  # sorted
+    generated, expanded = 1, 0
+
+    def path_to(row: int, step: int, final_move: int | None = None) -> list[str]:
+        """Moves from the start to row `row` of beam `step`, then `final_move`."""
+        ids = [] if final_move is None else [final_move]
+        for k in range(step - 1, -1, -1):
+            ids.append(int(moves[k][row]))
+            row = int(parents[k][row])
+        return [engine.tokens[i] for i in reversed(ids)]
+
+    def result(solved: bool, path: list[str], steps: int) -> SearchResult:
+        return SearchResult(solved, path, generated, expanded, steps, time.perf_counter() - clock)
+
+    if bool(goal(beam)[0]):
+        return result(True, [], 0)
+
+    for step in range(max_steps):
+        if time_limit is not None and time.perf_counter() - clock >= time_limit:
+            return result(False, [], step)
+
+        children = engine.expand(beam)                    # (B, M, S)
+        b = children.shape[0]
+        expanded += b
+        allowed = mask[last_move] if mask is not None else torch.ones((b, m), dtype=torch.bool,
+                                                                       device=device)
+        flat_index = allowed.reshape(-1).nonzero().flatten()   # j = parent * M + move
+        kids = children.reshape(b * m, -1)[flat_index]
+
+        hit = goal(kids).nonzero().flatten()
+        if hit.numel():
+            j = int(flat_index[hit[0]])
+            return result(True, path_to(j // m, step, j % m), step + 1)
+
+        # Unique, unvisited children, keeping the first copy of each.
+        hashes = _state_hashes(kids, weights)
+        unique, inverse = torch.unique(hashes, return_inverse=True)
+        first = torch.full((unique.numel(),), kids.shape[0], dtype=torch.long, device=device)
+        first.scatter_reduce_(0, inverse, torch.arange(kids.shape[0], device=device), reduce="amin")
+        fresh = ~torch.isin(unique, visited, assume_unique=True)
+        first, unique = first[fresh], unique[fresh]
+        if first.numel() == 0:
+            return result(False, [], step + 1)
+        generated += first.numel()
+
+        candidates = kids[first]
+        scores = torch.cat([heuristic(candidates[i:i + chunk]).float().to(device)
+                            for i in range(0, candidates.shape[0], chunk)])
+        keep = torch.topk(scores, min(width, scores.numel()), largest=False).indices
+
+        j = flat_index[first[keep]]
+        parents.append(j // m)
+        moves.append(j % m)
+        last_move = j % m
+        beam = candidates[keep]
+        visited = torch.sort(torch.cat([visited, unique[keep]])).values
+
+    return result(False, [], max_steps)

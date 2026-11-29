@@ -9,6 +9,7 @@ from cube_rl.engine import CubeEngine  # noqa: E402
 from cube_rl.model import CostToGoNet  # noqa: E402
 from cube_rl.notation import inverse_sequence  # noqa: E402
 from cube_rl.search import (  # noqa: E402
+    beam_search,
     bwas,
     net_heuristic,
     verify_path,
@@ -343,3 +344,79 @@ def test_runs_on_3x3():
 def test_rejects_empty_batch(engine):
     with pytest.raises(ValueError):
         bwas(engine, engine.solved(1), batch_size=0)
+
+
+# --- beam search -------------------------------------------------------------------
+
+def test_beam_solved_start_returns_empty_path(engine):
+    result = beam_search(engine, engine.solved(1), zero_heuristic)
+    assert result.solved and result.path == [] and result.nodes_expanded == 0
+
+
+def test_beam_solves_every_single_move_in_one(engine):
+    for token in engine.tokens:
+        start = engine.apply_sequence(engine.solved(1), [token])
+        result = beam_search(engine, start, zero_heuristic, width=4)
+        assert result.solved and result.length == 1
+        assert verify_path(engine, start, result.path)
+
+
+def test_wide_beam_is_breadth_first_and_optimal(engine):
+    # Wider than any layer within 4 moves of solved, so nothing is cut and the
+    # first goal found is at the shortest depth.
+    for start in scrambles(engine, 10, 4, seed=11):
+        result = beam_search(engine, start, zero_heuristic, width=10**6)
+        assert result.solved and result.length == bfs_distance(engine, start)
+        assert verify_path(engine, start, result.path)
+
+
+def test_narrow_beam_follows_an_informative_heuristic(engine, exact_distances):
+    def exact(states):
+        return torch.tensor([float(exact_distances.get(s.numpy().tobytes(), 5)) for s in states])
+
+    for start in scrambles(engine, 10, 4, min_depth=4, seed=12):
+        result = beam_search(engine, start, exact, width=1, max_steps=10)
+        assert result.solved and verify_path(engine, start, result.path)
+
+
+def test_beam_stops_unsolved_after_max_steps(engine):
+    start = engine.apply_sequence(engine.solved(1), "R U F' R2 U'".split())
+    result = beam_search(engine, start, zero_heuristic, width=2, max_steps=1)
+    assert not result.solved and result.path == [] and result.iterations == 1
+
+
+def test_beam_time_limit_stops_unsolved(engine):
+    start = engine.apply_sequence(engine.solved(1), "R U F' R2 U'".split())
+    result = beam_search(engine, start, zero_heuristic, width=2, time_limit=0.0)
+    assert not result.solved
+
+
+def test_beam_custom_goal_and_small_heuristic_chunks(engine):
+    def u_face_done(states):
+        u = states[:, : engine.n * engine.n]
+        return (u == u[:, :1]).all(dim=1)
+
+    start = engine.apply_sequence(engine.solved(1), "R U F' R2".split())
+    result = beam_search(engine, start, zero_heuristic, goal=u_face_done, width=1000, chunk=7)
+    assert result.solved
+    assert verify_path(engine, start, result.path, goal=u_face_done)
+
+
+def test_beam_runs_on_3x3_with_pruning():
+    engine = CubeEngine(3, device="cpu")
+    for start in scrambles(engine, 3, 3, seed=13):
+        result = beam_search(engine, start, zero_heuristic, width=10**6)
+        assert result.solved and result.length == bfs_distance(engine, start)
+
+
+def test_beam_rejects_zero_width(engine):
+    with pytest.raises(ValueError):
+        beam_search(engine, engine.solved(1), zero_heuristic, width=0)
+
+
+def test_chunked_state_hashes_match_one_pass(engine):
+    from cube_rl.search import _state_hashes
+
+    states = scrambles(engine, 50, 5, seed=14)
+    weights = torch.randint(-(2**62), 2**62, (engine.num_stickers,), dtype=torch.long)
+    assert torch.equal(_state_hashes(states, weights, chunk=7), _state_hashes(states, weights))

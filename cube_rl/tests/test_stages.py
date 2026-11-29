@@ -192,3 +192,41 @@ def test_goal_checks_agree_between_numpy_and_torch(device):
     tensor = torch.as_tensor(states, device=device)
     for check in (S.centers_solved, S.edges_paired, S.is_reduced):
         assert check(tensor).cpu().numpy().tolist() == check(states).tolist()
+
+
+# --- edge sub-stage goals --------------------------------------------------------------
+
+def test_edge_wing_groups_cover_every_wing_once():
+    groups = S.edge_wing_groups()
+    assert groups.shape == (12, 4)
+    assert sorted(groups.ravel().tolist()) == sorted(S.wing_indices().tolist())
+
+
+def test_solved_cube_has_twelve_paired_edges_and_meets_every_target():
+    assert int(S.paired_edge_count(SOLVED)) == 12
+    for k in range(13):
+        assert S.edges_at_least(k)(SOLVED)
+
+
+def test_one_slice_turn_unpairs_exactly_four_edges():
+    # r = Rw R' moves one wing of each of the four edges around the R slice.
+    assert int(S.paired_edge_count(play("Rw R'"))) == 8
+
+
+def test_paired_edge_count_agrees_with_edges_paired_and_torch():
+    torch = pytest.importorskip("torch")
+    states = S.stage2_starts(200, 30, np.random.default_rng(3))
+    count = S.paired_edge_count(states)
+    assert ((count == 12) == S.edges_paired(states)).all()
+    assert (S.paired_edge_count(torch.as_tensor(states)).numpy() == count).all()
+    assert (S.edges_at_least(12)(states) == S.is_reduced(states)).all()
+    assert (S.edges_at_least(4)(states) == (S.centers_solved(states) & (count >= 4))).all()
+
+
+def test_edges_at_least_needs_solved_centers():
+    assert not S.edges_at_least(0)(play("Uw"))
+
+
+def test_edges_at_least_rejects_out_of_range_targets():
+    with pytest.raises(ValueError):
+        S.edges_at_least(13)
