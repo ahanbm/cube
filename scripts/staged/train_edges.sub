@@ -1,0 +1,78 @@
+#!/bin/bash
+#SBATCH --job-name=edges-train
+#SBATCH --partition=gpu
+#SBATCH --gres=gpu:1
+#SBATCH --constraint=a6000|3090
+#SBATCH --cpus-per-task=4
+#SBATCH --mem=32G
+#SBATCH --time=72:00:00
+#SBATCH --requeue
+#SBATCH --open-mode=append
+#SBATCH --output=slurm_out/edges-train-%j.out
+# Train the stage-2 (edges) DAVI network, resumably. If RUN_DIR/checkpoint.pt exists
+# the job continues it; otherwise it starts a new run. So the same command both starts
+# and resumes, and a preempted job that Slurm requeues picks up where it stopped.
+# Checkpoints are written every CHECKPOINT_INTERVAL iterations (the partition's
+# GraceTime is 0, so SIGTERM is best effort) and on SIGTERM when there is time.
+#
+# Changes from runs/4x4-stage2-l40(-v2): 75% of each batch has solved centers (was
+# 50%), those cubes get 1-300 center-preserving steps (was 1-25 / 1-100), the run is
+# 10x longer, and the log reports the network on post-centers cubes plus a periodic
+# Batch Weighted A* check on 10 of them (see cube_rl/davi.py).
+#
+# Settings come from the environment (only ITERATIONS and the *_INTERVAL settings
+# take effect when resuming; the rest are fixed by the checkpoint):
+#   EDGES_TARGET=<1-12> (sub-stage: centers solved and any K edges paired; default all 12)
+#   RUN_DIR=runs/4x4-stage2-v3, or runs/4x4-stage2-k<K> with EDGES_TARGET
+#   ITERATIONS=600000, or 150000 with EDGES_TARGET   STAGE2_FRACTION=0.75
+#   STAGE2_MAX_SCRAMBLE=300  MAX_SCRAMBLE=25  BATCH=10000  HIDDEN1=1000  HIDDEN2=500
+#   NUM_BLOCKS=2  UPDATE_REL_THRESHOLD=0.08  EVAL_INTERVAL=5000
+#   SEARCH_EVAL_INTERVAL=25000  CHECKPOINT_INTERVAL=1000
+# From the repo root, for example:
+#   mkdir -p slurm_out
+#   sbatch scripts/staged/train_edges.sub                          # first free A6000 or 3090
+#   sbatch --constraint=a6000 scripts/staged/train_edges.sub       # A6000 only
+#   for k in 4 8 10; do sbatch --export=ALL,EDGES_TARGET=$k scripts/staged/train_edges.sub; done
+# To resume after a time limit or a cancel, or to train longer, submit again with the
+# same RUN_DIR (and a larger ITERATIONS to extend). Don't run two jobs on one RUN_DIR.
+set -euo pipefail
+REPO=$PWD
+PY=$REPO/third_party/cayleypy-cube/.venv/bin/python
+[ -x "$PY" ] || { echo "run scripts/cayleypy/setup.sh first (from the repo root)" >&2; exit 1; }
+
+EDGES_TARGET=${EDGES_TARGET:-}   # e.g. 4: goal is any 4 edges paired; empty = all 12
+if [ -n "$EDGES_TARGET" ]; then
+    RUN_DIR=${RUN_DIR:-runs/4x4-stage2-k$EDGES_TARGET}; ITERATIONS=${ITERATIONS:-150000}
+else
+    RUN_DIR=${RUN_DIR:-runs/4x4-stage2-v3}; ITERATIONS=${ITERATIONS:-600000}
+fi
+STAGE2_FRACTION=${STAGE2_FRACTION:-0.75}; STAGE2_MAX_SCRAMBLE=${STAGE2_MAX_SCRAMBLE:-300}
+MAX_SCRAMBLE=${MAX_SCRAMBLE:-25}; BATCH=${BATCH:-10000}
+HIDDEN1=${HIDDEN1:-1000}; HIDDEN2=${HIDDEN2:-500}; NUM_BLOCKS=${NUM_BLOCKS:-2}
+UPDATE_REL_THRESHOLD=${UPDATE_REL_THRESHOLD:-0.08}
+EVAL_INTERVAL=${EVAL_INTERVAL:-5000}; SEARCH_EVAL_INTERVAL=${SEARCH_EVAL_INTERVAL:-25000}
+CHECKPOINT_INTERVAL=${CHECKPOINT_INTERVAL:-1000}
+mkdir -p "$RUN_DIR"
+
+echo "$HOSTNAME job ${SLURM_JOB_ID:-local} (attempt $(( ${SLURM_RESTART_COUNT:-0} + 1 )), $(date '+%F %T'))"
+nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv | tee -a "$RUN_DIR/gpu.csv"
+
+COMMON=(--iterations "$ITERATIONS" --eval-interval "$EVAL_INTERVAL"
+        --search-eval-interval "$SEARCH_EVAL_INTERVAL" --checkpoint-interval "$CHECKPOINT_INTERVAL"
+        --device cuda --run-dir "$RUN_DIR")
+if [ -f "$RUN_DIR/checkpoint.pt" ]; then
+    echo "resuming $RUN_DIR/checkpoint.pt"
+    ARGS=(--resume "$RUN_DIR" "${COMMON[@]}")
+else
+    echo "new run in $RUN_DIR"
+    ARGS=(--n 4 --stage edges --batch-size "$BATCH" --max-scramble "$MAX_SCRAMBLE"
+          --stage2-fraction "$STAGE2_FRACTION" --stage2-max-scramble "$STAGE2_MAX_SCRAMBLE"
+          --hidden1 "$HIDDEN1" --hidden2 "$HIDDEN2" --num-blocks "$NUM_BLOCKS"
+          --update-rel-threshold "$UPDATE_REL_THRESHOLD" "${COMMON[@]}")
+    [ -n "$EDGES_TARGET" ] && ARGS+=(--edges-target "$EDGES_TARGET")
+fi
+
+# exec, so Slurm's SIGTERM reaches Python, which checkpoints and exits 143. Progress
+# goes to this job's slurm_out file; RUN_DIR/log.jsonl collects every job's records.
+export PYTHONPATH=$REPO PYTHONUNBUFFERED=1
+exec "$PY" -m cube_rl.train "${ARGS[@]}"

@@ -1,0 +1,70 @@
+#!/bin/bash
+#SBATCH --job-name=3x3-train
+#SBATCH --partition=gpu
+#SBATCH --gres=gpu:1
+#SBATCH --constraint=a6000|3090
+#SBATCH --cpus-per-task=4
+#SBATCH --mem=32G
+#SBATCH --time=72:00:00
+#SBATCH --requeue
+#SBATCH --open-mode=append
+#SBATCH --output=slurm_out/3x3-train-%j.out
+# Train the 3x3 finish-stage DAVI network for longer, resumably.
+#
+# The first start copies INIT_FROM (default: runs/3x3-l40-120k, 120k iterations) into
+# RUN_DIR and continues it there, so the original run stays untouched. After that,
+# RUN_DIR/checkpoint.pt is resumed: the same command both starts and resumes, and a
+# preempted job that Slurm requeues picks up where it stopped. Checkpoints are written
+# every CHECKPOINT_INTERVAL iterations (the partition's GraceTime is 0, so SIGTERM is
+# best effort) and on SIGTERM when there is time. The network, batch, scramble depth
+# and learning-rate schedule come from the checkpoint; only the settings below apply.
+#
+# Every SEARCH_EVAL_INTERVAL iterations the log also reports Batch Weighted A* (weight
+# 0.6, batch 100, 2M nodes) on 10 fixed 1000-move scrambles: the real test of whether
+# the network can finish fully scrambled 3x3s.
+#
+# Settings come from the environment:
+#   RUN_DIR=runs/3x3-long  INIT_FROM=runs/3x3-l40-120k (or none: fresh run, 3x3 defaults)
+#   ITERATIONS=1000000  EVAL_INTERVAL=5000  SEARCH_EVAL_INTERVAL=25000  CHECKPOINT_INTERVAL=1000
+# From the repo root, for example:
+#   mkdir -p slurm_out
+#   sbatch scripts/staged/train_3x3.sub                           # first free A6000 or 3090
+#   sbatch --export=ALL,ITERATIONS=1500000 scripts/staged/train_3x3.sub   # extend later
+# To resume after a time limit or a cancel, submit again with the same RUN_DIR.
+# Don't run two jobs on one RUN_DIR.
+set -euo pipefail
+REPO=$PWD
+PY=$REPO/third_party/cayleypy-cube/.venv/bin/python
+[ -x "$PY" ] || { echo "run scripts/cayleypy/setup.sh first (from the repo root)" >&2; exit 1; }
+
+RUN_DIR=${RUN_DIR:-runs/3x3-long}; INIT_FROM=${INIT_FROM:-runs/3x3-l40-120k}
+ITERATIONS=${ITERATIONS:-1000000}
+EVAL_INTERVAL=${EVAL_INTERVAL:-5000}; SEARCH_EVAL_INTERVAL=${SEARCH_EVAL_INTERVAL:-25000}
+CHECKPOINT_INTERVAL=${CHECKPOINT_INTERVAL:-1000}
+mkdir -p "$RUN_DIR"
+
+echo "$HOSTNAME job ${SLURM_JOB_ID:-local} (attempt $(( ${SLURM_RESTART_COUNT:-0} + 1 )), $(date '+%F %T'))"
+nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv | tee -a "$RUN_DIR/gpu.csv"
+
+if [ ! -f "$RUN_DIR/checkpoint.pt" ] && [ "$INIT_FROM" != none ]; then
+    [ -f "$INIT_FROM/checkpoint.pt" ] || { echo "no checkpoint in $INIT_FROM" >&2; exit 1; }
+    echo "starting from a copy of $INIT_FROM"
+    cp "$INIT_FROM/checkpoint.pt" "$RUN_DIR/checkpoint.tmp" && mv "$RUN_DIR/checkpoint.tmp" "$RUN_DIR/checkpoint.pt"
+    [ -f "$INIT_FROM/log.jsonl" ] && cp "$INIT_FROM/log.jsonl" "$RUN_DIR/log.jsonl"
+fi
+
+COMMON=(--iterations "$ITERATIONS" --eval-interval "$EVAL_INTERVAL"
+        --search-eval-interval "$SEARCH_EVAL_INTERVAL" --checkpoint-interval "$CHECKPOINT_INTERVAL"
+        --device cuda --run-dir "$RUN_DIR")
+if [ -f "$RUN_DIR/checkpoint.pt" ]; then
+    echo "resuming $RUN_DIR/checkpoint.pt"
+    ARGS=(--resume "$RUN_DIR" "${COMMON[@]}")
+else
+    echo "new run in $RUN_DIR"
+    ARGS=(--n 3 --max-scramble 30 --update-rel-threshold 0.08 "${COMMON[@]}")
+fi
+
+# exec, so Slurm's SIGTERM reaches Python, which checkpoints and exits 143. Progress
+# goes to this job's slurm_out file; RUN_DIR/log.jsonl collects every job's records.
+export PYTHONPATH=$REPO PYTHONUNBUFFERED=1
+exec "$PY" -m cube_rl.train "${ARGS[@]}"

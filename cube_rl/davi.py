@@ -37,6 +37,13 @@ from .model import CostToGoNet
 
 SUPPORTED_STAGES = frozenset({"centers", "edges"})
 
+# Stage-2 evaluation: centers-solved cubes after this many center-preserving steps.
+# About 300 steps already leave wing pairing as mixed as a real post-centers cube
+# (~17% of wings paired), so 1000 stands in for "fully scrambled edges".
+STAGE2_EVAL_LENGTHS = (5, 10, 25, 50, 100, 300, 1000)
+STAGE2_GREEDY_STEPS = 100
+SEARCH_EVAL_LENGTH = 1000
+
 
 @dataclass
 class DaviConfig:
@@ -51,6 +58,10 @@ class DaviConfig:
     max_scramble: int = 15                  # K; 2x2 max distance is 11 (HTM)
     stage2_max_scramble: int | None = field(  # stage="edges": depth cap for the centers-solved
         default=None, metadata={"type": int}  # half of each batch; None = max_scramble
+    )
+    stage2_fraction: float = 0.5            # stage="edges": share of each batch with centers solved
+    edges_target: int | None = field(       # stage="edges": goal is centers solved and at least
+        default=None, metadata={"type": int}  # this many of 12 edges paired; None = all 12
     )
     target_chunk: int = 0                   # states per target forward pass; 0 = whole batch
 
@@ -71,6 +82,10 @@ class DaviConfig:
     log_interval: int = 50
     eval_interval: int = 500                # 0 disables periodic evaluation
     eval_per_depth: int = 100
+    search_eval_interval: int = 0           # BWAS on SEARCH_EVAL_LENGTH-step scrambles; 0 = off
+                                            # (stage="edges": center-preserving steps)
+    search_eval_count: int = 10
+    search_eval_max_nodes: int = 2_000_000
     checkpoint_interval: int = 1_000        # 0 disables periodic checkpoints
     run_dir: str = "runs/davi"
 
@@ -84,9 +99,14 @@ class DaviConfig:
                 )
             if self.n != 4:
                 raise ValueError(f"stage {self.stage!r} is only defined for N=4, got N={self.n}")
+        if self.edges_target is not None:
+            if self.stage != "edges":
+                raise ValueError("edges_target needs stage='edges'")
+            if not 1 <= self.edges_target <= 12:
+                raise ValueError(f"edges_target must be 1-12, got {self.edges_target}")
 
 
-def _resolve_stage(stage: str | None, engine: CubeEngine):
+def _resolve_stage(stage: str | None, engine: CubeEngine, edges_target: int | None = None):
     """Return (goal_fn, view_fn, num_input_stickers) for `stage`."""
     if stage is None:
         return engine.is_goal, None, engine.num_stickers
@@ -95,7 +115,8 @@ def _resolve_stage(stage: str | None, engine: CubeEngine):
         return stages.centers_solved, stages.center_view, len(stages.center_indices())
     if stage == "edges":
         from . import stages
-        return stages.is_reduced, stages.edge_view, len(stages._edge_view_indices())
+        goal = stages.is_reduced if edges_target in (None, 12) else stages.edges_at_least(edges_target)
+        return goal, stages.edge_view, len(stages._edge_view_indices())
     raise ValueError(f"unsupported stage {stage!r}")
 
 
@@ -181,7 +202,7 @@ class DaviTrainer:
 
         self.engine = CubeEngine(config.n, tokens=config.tokens, device=config.device)
         self.device = self.engine.device
-        self.goal, self.view, self.view_stickers = _resolve_stage(config.stage, self.engine)
+        self.goal, self.view, self.view_stickers = _resolve_stage(config.stage, self.engine, config.edges_target)
         self._stage2_perms = self._build_stage2_perms() if config.stage == "edges" else None
 
         if self.device.type == "cuda" and self.config.matmul_precision:
@@ -204,8 +225,21 @@ class DaviTrainer:
         self._check_sum = torch.zeros((), device=self.device)
         self._check_target_sum = torch.zeros((), device=self.device)
         self._check_count = 0
+        self.stop_requested = False   # set from a signal handler; train() checkpoints and returns
 
         self.eval_states, self.eval_depths = self._build_eval_set()
+        search_generator = torch.Generator().manual_seed(self.config.seed + 30_000)
+        if self._stage2_perms is not None:
+            self.stage2_eval_states, self.stage2_eval_lengths = self._build_stage2_eval_set()
+            self.search_eval_states = self._stage2_scrambles(
+                self.config.search_eval_count, SEARCH_EVAL_LENGTH, min_depth=SEARCH_EVAL_LENGTH,
+                generator=search_generator,
+            )
+        else:
+            self.search_eval_states, _ = self.engine.random_scrambles(
+                self.config.search_eval_count, SEARCH_EVAL_LENGTH, min_depth=SEARCH_EVAL_LENGTH,
+                generator=search_generator,
+            )
 
     def _encode(self, states: torch.Tensor) -> torch.Tensor:
         return one_hot(self.view(states)) if self.view is not None else one_hot(states)
@@ -221,6 +255,17 @@ class DaviTrainer:
             states.append(s)
             depths.append(d)
         return torch.cat(states), torch.cat(depths)
+
+    def _build_stage2_eval_set(self):
+        """Centers-solved cubes after each of STAGE2_EVAL_LENGTHS center-preserving steps:
+        what the edges stage is handed once centers are done. Separate RNG stream."""
+        generator = torch.Generator().manual_seed(self.config.seed + 20_000)
+        states, lengths = [], []
+        for length in STAGE2_EVAL_LENGTHS:
+            states.append(self._stage2_scrambles(self.config.eval_per_depth, length,
+                                                 min_depth=length, generator=generator))
+            lengths.append(torch.full((self.config.eval_per_depth,), length, device=self.device))
+        return torch.cat(states), torch.cat(lengths)
 
     @property
     def run_dir(self) -> Path:
@@ -239,11 +284,13 @@ class DaviTrainer:
         )
         return torch.as_tensor(perms, dtype=torch.long, device=self.device)
 
-    def _stage2_scrambles(self, batch: int, max_depth: int, min_depth: int = 1) -> torch.Tensor:
-        """Variable-depth scrambles preserving centers, using `self.generator`."""
+    def _stage2_scrambles(self, batch: int, max_depth: int, min_depth: int = 1,
+                          generator: torch.Generator | None = None) -> torch.Tensor:
+        """Variable-depth scrambles preserving centers, using `self.generator` by default."""
+        generator = generator or self.generator
         perms = self._stage2_perms
-        depths = torch.randint(min_depth, max_depth + 1, (batch,), generator=self.generator)
-        choices = torch.randint(0, len(perms), (max_depth, batch), generator=self.generator)
+        depths = torch.randint(min_depth, max_depth + 1, (batch,), generator=generator)
+        choices = torch.randint(0, len(perms), (max_depth, batch), generator=generator)
         depths, choices = depths.to(self.device), choices.to(self.device)
 
         states = self.engine.solved(batch)
@@ -259,7 +306,8 @@ class DaviTrainer:
                 self.config.batch_size, self.config.max_scramble, min_depth=1, generator=self.generator
             )
             return states
-        half = self.config.batch_size // 2
+        # Same split as before stage2_fraction existed when it is 0.5 (s1 gets the floor).
+        half = int(self.config.batch_size * (1 - self.config.stage2_fraction))
         rest = self.config.batch_size - half
         s1, _ = self.engine.random_scrambles(
             half, self.config.max_scramble, min_depth=1, generator=self.generator
@@ -338,7 +386,54 @@ class DaviTrainer:
                 round(steps[mask][hit].float().mean().item(), 2) if hit.any() else None
             )
         report["overall_solved"] = round(solved.float().mean().item(), 3)
+        if self._stage2_perms is not None:
+            report["post_centers"] = self._evaluate_post_centers()
         return report
+
+    @torch.no_grad()
+    def _evaluate_post_centers(self) -> dict:
+        """Predicted cost-to-go (mean, 10th and 90th percentile) and greedy solve rate on
+        centers-solved cubes by scramble length. A useful heuristic keeps rising with
+        length instead of flattening while most wings are still unpaired."""
+        was_training = self.net.training
+        self.net.eval()
+        predicted = self.net(self._encode(self.stage2_eval_states))
+        self.net.train(was_training)
+        solved, steps = greedy_solve(
+            self.engine, self.net, self.stage2_eval_states, max_steps=STAGE2_GREEDY_STEPS,
+            goal=self.goal, view=self.view,
+        )
+        report = {"length": [], "mean_cost_to_go": [], "p10": [], "p90": [], "greedy_solved": []}
+        for length in STAGE2_EVAL_LENGTHS:
+            mask = self.stage2_eval_lengths == length
+            h = predicted[mask].float()
+            report["length"].append(length)
+            report["mean_cost_to_go"].append(round(h.mean().item(), 3))
+            report["p10"].append(round(h.quantile(0.1).item(), 3))
+            report["p90"].append(round(h.quantile(0.9).item(), 3))
+            report["greedy_solved"].append(round(solved[mask].float().mean().item(), 3))
+        return report
+
+    def search_evaluate(self) -> dict:
+        """Batch Weighted A* with the current net, as the staged solver runs it (weight
+        0.6, batch 100), on cubes after SEARCH_EVAL_LENGTH random steps (stage="edges":
+        center-preserving steps from solved centers)."""
+        from .search import bwas, net_heuristic
+
+        heuristic = net_heuristic(self.net, view=self.view)
+        results = [
+            bwas(self.engine, state, heuristic, goal=self.goal, weight=0.6, batch_size=100,
+                 max_nodes=self.config.search_eval_max_nodes)
+            for state in self.search_eval_states
+        ]
+        solved = [r for r in results if r.solved]
+        return {
+            "cubes": len(results),
+            "solved": len(solved),
+            "mean_moves": round(sum(len(r.path) for r in solved) / len(solved), 2) if solved else None,
+            "mean_nodes": round(sum(r.nodes_generated for r in results) / max(len(results), 1)),
+            "mean_seconds": round(sum(r.seconds for r in results) / max(len(results), 1), 2),
+        }
 
     def train(self, iterations: int | None = None, echo=print) -> None:
         total = iterations if iterations is not None else self.config.iterations
@@ -395,6 +490,24 @@ class DaviTrainer:
                     write({"iteration": self.iteration, "eval": report})
                     echo(f"  eval  greedy solved {report['overall_solved']:.1%}  "
                          f"cost-to-go by depth {report['mean_cost_to_go']}")
+                    if "post_centers" in report:
+                        post = report["post_centers"]
+                        echo(f"  post-centers  lengths {post['length']}  cost-to-go {post['mean_cost_to_go']}  "
+                             f"greedy solved {post['greedy_solved']}")
+
+                if self.config.search_eval_interval and (
+                    self.iteration % self.config.search_eval_interval == 0 or self.iteration == total
+                ):
+                    search = self.search_evaluate()
+                    write({"iteration": self.iteration, "search_eval": search})
+                    echo(f"  search  solved {search['solved']}/{search['cubes']} cubes  "
+                         f"mean moves {search['mean_moves']}  mean nodes {search['mean_nodes']}  "
+                         f"{search['mean_seconds']} s/cube")
+
+                if self.stop_requested:
+                    self.save_checkpoint()
+                    echo(f"stop requested: checkpoint saved at iteration {self.iteration}")
+                    return
 
                 if self.config.checkpoint_interval and (
                     self.iteration % self.config.checkpoint_interval == 0
@@ -430,6 +543,9 @@ class DaviTrainer:
             "device",
             "log_interval",
             "eval_interval",
+            "search_eval_interval",
+            "search_eval_count",
+            "search_eval_max_nodes",
             "checkpoint_interval",
             "run_dir",
             "matmul_precision",

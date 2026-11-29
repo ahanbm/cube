@@ -348,3 +348,138 @@ def test_stage2_max_scramble_deepens_only_the_centers_solved_half():
 
     assert paired_fraction(None) > 0.7     # falls back to max_scramble=4
     assert paired_fraction(100) < 0.4
+
+
+def _edges_trainer(tmp_path=None, **overrides):
+    cfg = dict(n=4, stage="edges", device="cpu", batch_size=40, max_scramble=4,
+               hidden1=32, hidden2=16, num_blocks=1, iterations=4,
+               update_check_interval=2, update_threshold=1e9,
+               log_interval=2, eval_interval=0, eval_per_depth=2, checkpoint_interval=0,
+               search_eval_count=2, search_eval_max_nodes=500,
+               run_dir=str(tmp_path / "edges") if tmp_path else "unused-run-dir")
+    cfg.update(overrides)
+    return DaviTrainer(DaviConfig(**cfg))
+
+
+def test_stage2_fraction_sets_the_share_of_centers_solved_states():
+    from cube_rl import stages
+
+    trainer = _edges_trainer(batch_size=40, stage2_fraction=0.75, max_scramble=6)
+    batch = trainer._sample_training_states()
+    assert stages.centers_solved(batch[10:]).all()
+    # The first quarter is all-move scrambles of 1-6 moves; nearly all break centers.
+    assert stages.centers_solved(batch[:10]).float().mean() < 0.5
+
+
+def test_default_stage2_fraction_keeps_the_old_split_for_odd_batches():
+    from cube_rl import stages
+
+    trainer = _edges_trainer(batch_size=33, max_scramble=6, stage2_max_scramble=1)
+    batch = trainer._sample_training_states()
+    assert stages.centers_solved(batch[16:]).all()   # old code: s1 = 33 // 2 = 16
+
+
+def test_edges_evaluation_reports_post_centers_cubes_by_length():
+    from cube_rl.davi import STAGE2_EVAL_LENGTHS
+
+    trainer = _edges_trainer()
+    post = trainer.evaluate()["post_centers"]
+    assert post["length"] == list(STAGE2_EVAL_LENGTHS)
+    for key in ("mean_cost_to_go", "p10", "p90", "greedy_solved"):
+        assert len(post[key]) == len(STAGE2_EVAL_LENGTHS)
+
+
+def test_post_centers_eval_cubes_have_solved_centers_and_mostly_unpaired_wings():
+    from cube_rl import stages
+
+    trainer = _edges_trainer(eval_per_depth=20)
+    longest = trainer.stage2_eval_states[trainer.stage2_eval_lengths == 1000]
+    assert stages.centers_solved(longest).all()
+    paired = (longest[:, stages.wing_indices()] == longest[:, stages.wing_partners()]).float().mean()
+    assert paired < 0.3
+    assert stages.centers_solved(trainer.search_eval_states).all()
+
+
+def test_post_centers_eval_set_is_independent_of_the_training_stream():
+    a, b = _edges_trainer(), _edges_trainer()
+    a._sample_training_states()
+    assert torch.equal(a.stage2_eval_states, _edges_trainer().stage2_eval_states)
+    assert torch.equal(b.search_eval_states, _edges_trainer().search_eval_states)
+
+
+def test_search_evaluation_counts_cubes(tmp_path):
+    report = _edges_trainer(tmp_path).search_evaluate()
+    assert report["cubes"] == 2
+    assert 0 <= report["solved"] <= 2
+
+
+def test_search_eval_is_logged_during_training(tmp_path):
+    trainer = _edges_trainer(tmp_path, search_eval_interval=2)
+    trainer.train(echo=quiet)
+    lines = [json.loads(l) for l in (tmp_path / "edges" / "log.jsonl").read_text().splitlines()]
+    assert [r["iteration"] for r in lines if "search_eval" in r] == [2, 4]
+
+
+def test_stop_request_checkpoints_and_resume_matches_an_uninterrupted_run(tmp_path):
+    full = _edges_trainer(tmp_path / "full")
+    full.train(echo=quiet)
+
+    stopped = _edges_trainer(tmp_path / "stopped")
+    original_step = stopped.step
+
+    def step_then_stop():
+        out = original_step()
+        if stopped.iteration == 3:
+            stopped.stop_requested = True
+        return out
+
+    stopped.step = step_then_stop
+    stopped.train(echo=quiet)
+    assert stopped.iteration == 3
+
+    resumed = DaviTrainer.from_checkpoint(tmp_path / "stopped" / "edges" / "checkpoint.pt")
+    assert resumed.iteration == 3
+    resumed.train(echo=quiet)
+    for p, q in zip(full.net.parameters(), resumed.net.parameters()):
+        assert torch.allclose(p, q)
+
+
+def test_search_eval_settings_may_change_on_resume(tmp_path):
+    trainer = _edges_trainer(tmp_path)
+    trainer.train(iterations=2, echo=quiet)
+    resumed = DaviTrainer.from_checkpoint(tmp_path / "edges" / "checkpoint.pt",
+                                          search_eval_interval=1000, search_eval_count=3)
+    assert resumed.config.search_eval_interval == 1000
+
+
+def test_edges_target_sets_the_goal_and_is_validated(tmp_path):
+    from cube_rl import stages
+
+    trainer = _edges_trainer(edges_target=4)
+    four_paired = stages.stage2_starts(50, 30, __import__("numpy").random.default_rng(0))
+    states = torch.as_tensor(four_paired)
+    assert torch.equal(trainer.goal(states), torch.as_tensor(stages.edges_at_least(4)(four_paired)))
+    assert _edges_trainer().goal is stages.is_reduced
+    with pytest.raises(ValueError):
+        DaviConfig(n=4, stage="centers", edges_target=4)
+    with pytest.raises(ValueError):
+        DaviConfig(n=4, stage="edges", edges_target=13)
+
+
+def test_edges_target_is_kept_on_resume_and_parsed_by_the_cli(tmp_path):
+    trainer = _edges_trainer(tmp_path, edges_target=8)
+    trainer.train(iterations=2, echo=quiet)
+    resumed = DaviTrainer.from_checkpoint(tmp_path / "edges" / "checkpoint.pt")
+    assert resumed.config.edges_target == 8
+    assert vars(build_parser().parse_args(["--edges-target", "8"]))["edges_target"] == 8
+
+
+def test_search_eval_runs_for_an_unstaged_cube(tmp_path):
+    trainer = DaviTrainer(tiny(tmp_path, search_eval_interval=3, search_eval_count=2,
+                               search_eval_max_nodes=200))
+    assert trainer.search_eval_states.shape == (2, 24)
+    trainer.train(echo=quiet)
+    lines = [json.loads(l) for l in (tmp_path / "run" / "log.jsonl").read_text().splitlines()]
+    reports = [r["search_eval"] for r in lines if "search_eval" in r]
+    assert [r["iteration"] for r in lines if "search_eval" in r] == [3, 6]
+    assert all(r["cubes"] == 2 for r in reports)
