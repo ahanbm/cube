@@ -18,10 +18,19 @@ import json
 import statistics
 from pathlib import Path
 
-from .staged import SearchSettings, StagedSolver
+from .staged import StagedSolver, add_solver_arguments, solver_from_args
 from .tpr import make_test_set
 
-STAGES = ("centers", "edges", "parity", "finish")
+def stage_names(records: list[dict]) -> list[str]:
+    """Every stage that appears in `records`, in solving order (edges may be split
+    into sub-stages such as edges4, edges8, edges12)."""
+    names: list[str] = []
+    for r in records:
+        for name in r["stages"]:
+            if name not in names:
+                names.append(name)
+    edges = [n for n in names if n.startswith("edges")] or ["edges"]
+    return ["centers", *edges, "parity", "finish"]
 
 
 def run(solver: StagedSolver, states, echo=print) -> list[dict]:
@@ -44,7 +53,7 @@ def run(solver: StagedSolver, states, echo=print) -> list[dict]:
 def summarise(records: list[dict]) -> dict:
     mean = lambda xs: round(statistics.mean(xs), 2) if xs else None
     solved = [r for r in records if r["solved"]]
-    reached = {name: [r["stages"][name] for r in records if name in r["stages"]] for name in STAGES}
+    reached = {name: [r["stages"][name] for r in records if name in r["stages"]] for name in stage_names(records)}
     return {
         "cubes": len(records),
         "solved": len(solved),
@@ -62,24 +71,14 @@ def summarise(records: list[dict]) -> dict:
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Run the staged 4x4 solver on the shared test set.")
-    parser.add_argument("--centers-checkpoint")
-    parser.add_argument("--edges-checkpoint")
-    parser.add_argument("--finish-checkpoint")
     parser.add_argument("--count", type=int, default=100)
     parser.add_argument("--depth", type=int, default=1000)
     parser.add_argument("--seed", type=int, default=0)
-    parser.add_argument("--device", default="cpu")
-    parser.add_argument("--weight", type=float, default=SearchSettings.weight)
-    parser.add_argument("--batch-size", type=int, default=SearchSettings.batch_size)
-    parser.add_argument("--max-nodes", type=int, default=SearchSettings.max_nodes)
-    parser.add_argument("--time-limit", type=float, default=SearchSettings.time_limit)
     parser.add_argument("--json", help="write per-cube records and the summary to this path")
+    add_solver_arguments(parser)
     args = parser.parse_args(argv)
 
-    settings = SearchSettings(args.weight, args.batch_size, args.max_nodes, args.time_limit)
-    solver = StagedSolver.from_checkpoints(centers=args.centers_checkpoint, edges=args.edges_checkpoint,
-                                           finish=args.finish_checkpoint, device=args.device,
-                                           settings=settings)
+    solver = solver_from_args(args)
     records = run(solver, make_test_set(args.count, args.depth, args.seed))
     summary = summarise(records)
     print(json.dumps(summary, indent=2))

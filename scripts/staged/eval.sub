@@ -1,0 +1,98 @@
+#!/bin/bash
+#SBATCH --job-name=staged-eval
+#SBATCH --partition=gpu
+#SBATCH --gres=gpu:nvidia_geforce_rtx_3090:1
+#SBATCH --cpus-per-task=4
+#SBATCH --mem=32G
+#SBATCH --time=36:00:00
+#SBATCH --requeue
+#SBATCH --output=slurm_out/staged-%j.out
+# Run our staged 4x4 solver (centers -> edges -> parity -> 3x3 finish) on the "ours"
+# test set on one RTX 3090, the same GPU and the same 100 cubes as CayleyPy's eval.sub
+# runs, then replay every solution in our engine and write a report to runs/eval_4x4/
+# next to CayleyPy's, so `python -m cube_rl.eval_4x4 summary` compares them.
+# Settings come from the environment:
+#   CENTERS=runs/4x4-stage1-l40/checkpoint.pt  EDGES=runs/4x4-stage2-l40-v2/checkpoint.pt (or none)
+#   FINISH=runs/3x3-l40-120k/checkpoint.pt     COUNT=100 (first N cubes)
+#   MAX_NODES=2000000  TIME_LIMIT=300 (seconds per stage)  WEIGHT=0.6  BATCH=100
+#   NAME=<label for the report, default: the edges run's folder name>
+# A requeued job (after preemption) starts over. From the repo root, for example:
+#   mkdir -p slurm_out
+#   sbatch --export=ALL,COUNT=10 scripts/staged/eval.sub                    # quick check
+#   sbatch scripts/staged/eval.sub                                          # stage 2 v2
+#   sbatch --export=ALL,EDGES=runs/4x4-stage2-l40/checkpoint.pt scripts/staged/eval.sub
+#   sbatch --export=ALL,EDGES=none,COUNT=20 scripts/staged/eval.sub         # hand-written edges heuristic
+#   sbatch --export=ALL,EDGES_SEARCH=beam,BEAM_WIDTH=100000 scripts/staged/eval.sub   # beam for edges
+#   sbatch --export=ALL,EDGE_TARGETS="4 8 10 12",EDGES="runs/4x4-stage2-k4/checkpoint.pt \
+#       runs/4x4-stage2-k8/checkpoint.pt runs/4x4-stage2-k10/checkpoint.pt \
+#       runs/4x4-stage2-v3/checkpoint.pt",EDGES_SEARCH=beam scripts/staged/eval.sub
+#   sbatch --export=ALL,EDGES=pairer,FINISH_SEARCH=beam scripts/staged/eval.sub  # hand-coded pairer
+# Other settings: PAIRER_DEPTH=3 (setup turns before each pairing alg, EDGES=pairer)
+#   EDGE_TARGETS="12"  SEARCH=bwas (all stages)  EDGES_SEARCH=$SEARCH
+#   FINISH_SEARCH=$SEARCH
+#   BEAM_WIDTH=100000  BEAM_STEPS=100
+set -euo pipefail
+REPO=$PWD
+PY=$REPO/third_party/cayleypy-cube/.venv/bin/python
+[ -x "$PY" ] || { echo "run scripts/cayleypy/setup.sh first (from the repo root)" >&2; exit 1; }
+
+CENTERS=${CENTERS:-runs/4x4-stage1-l40/checkpoint.pt}
+EDGES=${EDGES:-runs/4x4-stage2-l40-v2/checkpoint.pt}
+FINISH=${FINISH:-runs/3x3-l40-120k/checkpoint.pt}
+COUNT=${COUNT:-100}; MAX_NODES=${MAX_NODES:-2000000}; TIME_LIMIT=${TIME_LIMIT:-300}
+WEIGHT=${WEIGHT:-0.6}; BATCH=${BATCH:-100}
+# EDGES is one checkpoint per EDGE_TARGETS entry, space-separated; "none" uses
+# staged.py's hand-written edges heuristic for that sub-stage.
+EDGE_TARGETS=${EDGE_TARGETS:-12}
+SEARCH=${SEARCH:-bwas}; EDGES_SEARCH=${EDGES_SEARCH:-$SEARCH}; FINISH_SEARCH=${FINISH_SEARCH:-$SEARCH}
+BEAM_WIDTH=${BEAM_WIDTH:-100000}; BEAM_STEPS=${BEAM_STEPS:-100}
+read -r -a EDGES_LIST <<< "$EDGES"; read -r -a TARGET_LIST <<< "$EDGE_TARGETS"
+EDGES_ARGS=(--edges-checkpoint "${EDGES_LIST[@]}" --edge-targets "${TARGET_LIST[@]}"
+            --search "$SEARCH" --edges-search "$EDGES_SEARCH" --finish-search "$FINISH_SEARCH"
+            --beam-width "$BEAM_WIDTH" --beam-steps "$BEAM_STEPS")
+PAIRER_DEPTH=${PAIRER_DEPTH:-3}
+if [ "$EDGES" = pairer ]; then
+    EDGES_ARGS=(--edges-method pairer --pairer-setup-depth "$PAIRER_DEPTH"
+                --search "$SEARCH" --finish-search "$FINISH_SEARCH"
+                --beam-width "$BEAM_WIDTH" --beam-steps "$BEAM_STEPS")
+    NAME=${NAME:-pairer-d$PAIRER_DEPTH}
+    EDGES_SEARCH=pairer; EDGE_TARGETS=12
+elif [[ "$EDGES" =~ ^(none ?)+$ ]]; then
+    NAME=${NAME:-hand-edges}
+else
+    NAME=${NAME:-$(basename "$(dirname "${EDGES_LIST[-1]}")")}
+fi
+[ "$EDGES_SEARCH" = beam ] && NAME="$NAME-beam$BEAM_WIDTH"
+[ "$FINISH_SEARCH" = beam ] && NAME="$NAME-finishbeam"
+[ "$EDGE_TARGETS" != 12 ] && NAME="$NAME-split${EDGE_TARGETS// /-}"
+OUT=$REPO/runs/eval_staged/${SLURM_JOB_ID:-local-$(date +%s)}
+mkdir -p "$OUT"
+
+echo "$HOSTNAME (attempt $(( ${SLURM_RESTART_COUNT:-0} + 1 )), $(date '+%F %T'))"
+nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv
+GPU=$(nvidia-smi --query-gpu=name --format=csv,noheader | head -n 1)
+
+# Beam search allocates large, varying-size tensors; let the allocator grow segments.
+export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+
+# eval_staged's default test set (100 cubes, 1000 random moves, seed 0) is eval_4x4's "ours".
+PYTHONPATH=$REPO "$PY" -m cube_rl.eval_staged \
+    --centers-checkpoint "$CENTERS" "${EDGES_ARGS[@]}" --finish-checkpoint "$FINISH" \
+    --count "$COUNT" --device cuda --weight "$WEIGHT" --batch-size "$BATCH" \
+    --max-nodes "$MAX_NODES" --time-limit "$TIME_LIMIT" --json "$OUT/staged.json"
+
+# Convert to score's format: one {"moves", "seconds"} per cube, null when unsolved.
+"$PY" - "$OUT/staged.json" "$OUT/solutions.json" <<'EOF'
+import json, sys
+records = json.load(open(sys.argv[1]))["records"]
+json.dump([{"moves": r["solution"], "seconds": sum(s["seconds"] for s in r["stages"].values())}
+           for r in records], open(sys.argv[2], "w"))
+EOF
+
+CONFIG=$(printf '{"centers": "%s", "edges": "%s", "edge_targets": "%s", "finish": "%s", "search": "%s", "edges_search": "%s", "finish_search": "%s", "beam_width": %s, "beam_steps": %s, "max_nodes": %s, "time_limit": %s, "weight": %s, "batch_size": %s}' \
+    "$CENTERS" "$EDGES" "$EDGE_TARGETS" "$FINISH" "$SEARCH" "$EDGES_SEARCH" "$FINISH_SEARCH" "$BEAM_WIDTH" "$BEAM_STEPS" \
+    "$MAX_NODES" "$TIME_LIMIT" "$WEIGHT" "$BATCH")
+LIMIT_ARGS=(); [ "$COUNT" != 100 ] && LIMIT_ARGS=(--limit "$COUNT")
+PYTHONPATH=$REPO "$PY" -m cube_rl.eval_4x4 score --solver "staged-$NAME" --test-set ours \
+    "${LIMIT_ARGS[@]}" --solutions "$OUT/solutions.json" --config "$CONFIG" --device "$GPU" \
+    --out "$REPO/runs/eval_4x4/staged-$NAME-${SLURM_JOB_ID:-local}.json"

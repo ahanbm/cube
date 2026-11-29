@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -31,10 +32,11 @@ import torch.nn.functional as F
 
 from . import stages
 from .davi import DaviTrainer
+from .edge_pairing import EdgePairer
 from .encoding import NUM_COLOURS
 from .engine import CubeEngine
 from .heuristics import misplaced_heuristic
-from .search import Heuristic, bwas, net_heuristic
+from .search import Heuristic, beam_search, bwas, net_heuristic
 
 
 # --- hand-written stage heuristics ---------------------------------------------
@@ -104,6 +106,27 @@ class SearchSettings:
     batch_size: int = 100
     max_nodes: int = 200_000
     time_limit: float | None = 60.0
+    method: str = "bwas"         # "bwas" (Batch Weighted A*) or "beam" (search.beam_search)
+    beam_width: int = 100_000
+    beam_steps: int = 100
+
+    def __post_init__(self):
+        if self.method not in ("bwas", "beam"):
+            raise ValueError(f"method must be 'bwas' or 'beam', got {self.method!r}")
+
+
+def edge_stage_names(targets) -> list[str]:
+    """Stage names for an edges split: ["edges"] for the single full stage (12,),
+    else "edges4", "edges8", ... one per target."""
+    targets = tuple(targets)
+    return ["edges"] if targets == (12,) else [f"edges{k}" for k in targets]
+
+
+def _check_edge_targets(targets) -> tuple[int, ...]:
+    targets = tuple(int(k) for k in targets)
+    if not targets or targets[-1] != 12 or list(targets) != sorted(set(targets)) or targets[0] < 1:
+        raise ValueError(f"edge targets must rise strictly from 1+ and end at 12, got {targets}")
+    return targets
 
 
 class StagedSolver:
@@ -111,19 +134,39 @@ class StagedSolver:
         self,
         device: str | None = "cpu",
         centers: Heuristic | None = None,
-        edges: Heuristic | None = None,
+        edges: Heuristic | list | tuple | None = None,
         finish: Heuristic | None = None,
         settings: SearchSettings | None = None,
+        edge_targets=(12,),
+        edges_settings: SearchSettings | None = None,
+        finish_settings: SearchSettings | None = None,
+        edge_pairer: EdgePairer | None = None,
     ):
+        """`edge_targets` splits stage 2 into sub-stages: (4, 8, 12) pairs any 4
+        edges, then any 8, then all 12, each with centers kept solved. `edges` is
+        one heuristic per sub-stage (a single one is used for all; None entries
+        fall back to the hand-written one). `edges_settings`, if given, replaces
+        `settings` for the edges sub-stages, and `finish_settings` for the finish.
+        `edge_pairer`, if given, replaces the edges search with the hand-coded pairer
+        (one stage named "edges"; `edges` and `edge_targets` are then ignored)."""
         self.engine4 = CubeEngine(4, device=device)
         self.engine3 = CubeEngine(3, device=device)
         self.device = self.engine4.device
+        self.edge_targets = _check_edge_targets(edge_targets)
+        self.edge_stages = edge_stage_names(self.edge_targets)
+        if edges is None or callable(edges):
+            edges = [edges] * len(self.edge_targets)
+        if len(edges) != len(self.edge_targets):
+            raise ValueError(f"{len(edges)} edges heuristics for {len(self.edge_targets)} edge targets")
         self.heuristics = {
             "centers": centers or centers_heuristic(self.engine4),
-            "edges": edges or edges_heuristic(self.engine4),
+            **{name: h or edges_heuristic(self.engine4) for name, h in zip(self.edge_stages, edges)},
             "finish": finish or misplaced_heuristic(self.engine3),
         }
         self.settings = settings or SearchSettings()
+        self.edges_settings = edges_settings or self.settings
+        self.finish_settings = finish_settings or self.settings
+        self.edge_pairer = edge_pairer
 
     @classmethod
     def with_finish_checkpoint(cls, path, device: str | None = "cpu", **kwargs) -> "StagedSolver":
@@ -151,14 +194,28 @@ class StagedSolver:
             trainer.net.eval()
             kwargs["centers"] = net_heuristic(trainer.net, view=trainer.view)
         if edges is not None:
-            trainer = DaviTrainer.from_checkpoint(edges, device=device)
-            if trainer.config.n != 4 or trainer.config.stage != "edges":
-                raise ValueError(
-                    f"edges stage needs a 4x4 stage='edges' network, "
-                    f"got N={trainer.config.n}, stage={trainer.config.stage!r}"
-                )
-            trainer.net.eval()
-            kwargs["edges"] = net_heuristic(trainer.net, view=trainer.view)
+            targets = _check_edge_targets(kwargs.get("edge_targets", (12,)))
+            paths = [edges] if isinstance(edges, (str, Path)) else list(edges)
+            if len(paths) != len(targets):
+                raise ValueError(f"{len(paths)} edges checkpoints for edge targets {targets}")
+            heuristics = []
+            for path, k in zip(paths, targets):
+                if path is None or str(path) == "none":
+                    heuristics.append(None)
+                    continue
+                trainer = DaviTrainer.from_checkpoint(path, device=device)
+                if trainer.config.n != 4 or trainer.config.stage != "edges":
+                    raise ValueError(
+                        f"edges stage needs a 4x4 stage='edges' network, "
+                        f"got N={trainer.config.n}, stage={trainer.config.stage!r}"
+                    )
+                trained_for = trainer.config.edges_target or 12
+                if trained_for != k:
+                    raise ValueError(f"{path} was trained to pair {trained_for} edges, "
+                                     f"but its sub-stage pairs {k}")
+                trainer.net.eval()
+                heuristics.append(net_heuristic(trainer.net, view=trainer.view))
+            kwargs["edges"] = heuristics
         if finish is not None:
             trainer = DaviTrainer.from_checkpoint(finish, device=device)
             if trainer.config.n != 3 or trainer.config.stage is not None:
@@ -168,12 +225,15 @@ class StagedSolver:
         return cls(device=device, **kwargs)
 
     def _search(self, name, engine, start, goal=None) -> StageResult:
-        s = self.settings
-        found = bwas(
-            engine, torch.as_tensor(start, device=self.device), self.heuristics[name],
-            goal=goal, weight=s.weight, batch_size=s.batch_size,
-            max_nodes=s.max_nodes, time_limit=s.time_limit,
-        )
+        s = (self.edges_settings if name in self.edge_stages
+             else self.finish_settings if name == "finish" else self.settings)
+        start = torch.as_tensor(start, device=self.device)
+        if s.method == "beam":
+            found = beam_search(engine, start, self.heuristics[name], goal=goal, width=s.beam_width,
+                                max_steps=s.beam_steps, time_limit=s.time_limit)
+        else:
+            found = bwas(engine, start, self.heuristics[name], goal=goal, weight=s.weight,
+                         batch_size=s.batch_size, max_nodes=s.max_nodes, time_limit=s.time_limit)
         return StageResult(name, found.solved, list(found.path), found.nodes_generated, found.seconds)
 
     def _apply(self, state: np.ndarray, path: list[str]) -> np.ndarray:
@@ -185,8 +245,18 @@ class StagedSolver:
         state = np.asarray(state, dtype=np.uint8)
         result = StagedResult(solved=False)
 
-        for name, goal in (("centers", stages.centers_solved), ("edges", stages.is_reduced)):
-            stage = self._search(name, self.engine4, state, goal=goal)
+        searches = [("centers", stages.centers_solved)] + [
+            (name, stages.is_reduced if k == 12 else stages.edges_at_least(k))
+            for name, k in zip(self.edge_stages, self.edge_targets)
+        ]
+        if self.edge_pairer is not None:
+            searches = [searches[0], ("edges", stages.is_reduced)]
+        for name, goal in searches:
+            if name == "edges" and self.edge_pairer is not None:
+                paired = self.edge_pairer.pair(state)
+                stage = StageResult(name, paired.solved, paired.path, paired.candidates, paired.seconds)
+            else:
+                stage = self._search(name, self.engine4, state, goal=goal)
             result.stages.append(stage)
             if not stage.solved:
                 return result
@@ -211,29 +281,69 @@ class StagedSolver:
         return result
 
 
+def add_solver_arguments(parser: argparse.ArgumentParser) -> None:
+    """Checkpoint and search options shared by this CLI and eval_staged."""
+    parser.add_argument("--device", default="cpu")
+    parser.add_argument("--centers-checkpoint", help="trained 4x4 stage-1 (centers) DAVI checkpoint")
+    parser.add_argument("--edges-checkpoint", nargs="+",
+                        help="trained 4x4 stage-2 (edges) DAVI checkpoint(s), one per --edge-targets "
+                             "entry; 'none' uses the hand-written heuristic for that sub-stage")
+    parser.add_argument("--edge-targets", type=int, nargs="+", default=[12],
+                        help="split edge pairing into sub-stages, e.g. 4 8 10 12 (default: 12)")
+    parser.add_argument("--edges-method", choices=("search", "pairer"), default="search",
+                        help="edges stage: network/heuristic search, or the hand-coded pairer "
+                             "(edge_pairing.py; ignores --edges-checkpoint and --edge-targets)")
+    parser.add_argument("--pairer-setup-depth", type=int, default=3,
+                        help="outer turns tried before each pairing algorithm (--edges-method pairer)")
+    parser.add_argument("--finish-checkpoint", help="trained 3x3 DAVI checkpoint for the finish stage")
+    parser.add_argument("--search", choices=("bwas", "beam"), default=SearchSettings.method,
+                        help="search for every stage")
+    parser.add_argument("--edges-search", choices=("bwas", "beam"),
+                        help="search for the edges sub-stages (default: --search)")
+    parser.add_argument("--finish-search", choices=("bwas", "beam"),
+                        help="search for the 3x3 finish (default: --search)")
+    parser.add_argument("--weight", type=float, default=SearchSettings.weight)
+    parser.add_argument("--batch-size", type=int, default=SearchSettings.batch_size)
+    parser.add_argument("--max-nodes", type=int, default=SearchSettings.max_nodes)
+    parser.add_argument("--time-limit", type=float, default=SearchSettings.time_limit,
+                        help="seconds per stage")
+    parser.add_argument("--beam-width", type=int, default=SearchSettings.beam_width)
+    parser.add_argument("--beam-steps", type=int, default=SearchSettings.beam_steps)
+
+
+def solver_from_args(args: argparse.Namespace) -> "StagedSolver":
+    def settings(method):
+        return SearchSettings(args.weight, args.batch_size, args.max_nodes, args.time_limit,
+                              method, args.beam_width, args.beam_steps)
+
+    edges = args.edges_checkpoint
+    pairer = None
+    if args.edges_method == "pairer":
+        edges, pairer = None, EdgePairer(args.device, setup_depth=args.pairer_setup_depth)
+        args.edge_targets = [12]
+    if edges is not None and len(edges) == 1 and len(args.edge_targets) > 1:
+        raise SystemExit("give one --edges-checkpoint per --edge-targets entry ('none' for hand-written)")
+    return StagedSolver.from_checkpoints(
+        centers=args.centers_checkpoint,
+        edges=edges,
+        finish=args.finish_checkpoint,
+        device=args.device,
+        settings=settings(args.search),
+        edges_settings=settings(args.edges_search or args.search),
+        finish_settings=settings(args.finish_search or args.search),
+        edge_targets=args.edge_targets,
+        edge_pairer=pairer,
+    )
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Solve random 4x4 scrambles in stages.")
     parser.add_argument("--depth", type=int, default=6, help="random moves per scramble")
     parser.add_argument("--count", type=int, default=5)
     parser.add_argument("--seed", type=int, default=0)
-    parser.add_argument("--device", default="cpu")
-    parser.add_argument("--centers-checkpoint", help="trained 4x4 stage-1 (centers) DAVI checkpoint")
-    parser.add_argument("--edges-checkpoint", help="trained 4x4 stage-2 (edges) DAVI checkpoint")
-    parser.add_argument("--finish-checkpoint", help="trained 3x3 DAVI checkpoint for the finish stage")
-    parser.add_argument("--weight", type=float, default=SearchSettings.weight)
-    parser.add_argument("--batch-size", type=int, default=SearchSettings.batch_size)
-    parser.add_argument("--max-nodes", type=int, default=SearchSettings.max_nodes)
-    parser.add_argument("--time-limit", type=float, default=SearchSettings.time_limit)
+    add_solver_arguments(parser)
     args = parser.parse_args(argv)
-
-    settings = SearchSettings(args.weight, args.batch_size, args.max_nodes, args.time_limit)
-    solver = StagedSolver.from_checkpoints(
-        centers=args.centers_checkpoint,
-        edges=args.edges_checkpoint,
-        finish=args.finish_checkpoint,
-        device=args.device,
-        settings=settings,
-    )
+    solver = solver_from_args(args)
 
     generator = torch.Generator().manual_seed(args.seed)
     states, _ = solver.engine4.random_scrambles(args.count, args.depth, min_depth=args.depth, generator=generator)
