@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import time
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -36,6 +37,7 @@ from .edge_pairing import EdgePairer
 from .encoding import NUM_COLOURS
 from .engine import CubeEngine
 from .heuristics import misplaced_heuristic
+from .moves import move_table
 from .search import Heuristic, beam_search, bwas, net_heuristic
 
 
@@ -79,6 +81,33 @@ def edges_heuristic(engine: CubeEngine) -> Heuristic:
 
 
 # --- the solver ----------------------------------------------------------------
+
+@lru_cache(maxsize=None)
+def _rotation_move_maps_3x3() -> tuple[np.ndarray, tuple[dict[str, str], ...]]:
+    """The 24 whole-cube rotations R of a 3x3 (sticker permutations) and, for each, the
+    map from a move t' on the rotated cube s[R] to the move t on s with s[t][R] == s[R][t']."""
+    table = move_table(3)
+    rotations = stages.whole_cube_rotations(3).astype(np.int64)
+    by_perm = {p.astype(np.int64).tobytes(): t for t, p in zip(table.tokens, table.perm)}
+    maps = tuple(
+        {t: by_perm[rotation[table[t].astype(np.int64)][np.argsort(rotation)].tobytes()]
+         for t in table.tokens}
+        for rotation in rotations
+    )
+    return rotations, maps
+
+
+def orient_3x3(state3: np.ndarray) -> tuple[np.ndarray, dict[str, str]]:
+    """Rotate a 3x3 so its centers read U..B = 0..5, the orientation the 3x3 networks
+    were trained in. Returns the rotated state and the map that turns moves found on it
+    into moves for the original state (a reduced 4x4's centers can face any way)."""
+    rotations, maps = _rotation_move_maps_3x3()
+    centers = np.arange(6) * 9 + 4
+    for rotation, mapping in zip(rotations, maps):
+        if np.array_equal(state3[rotation][centers], np.arange(6)):
+            return state3[rotation], mapping
+    raise ValueError("centers are not in a real cube's colour layout")
+
 
 @dataclass
 class StageResult:
@@ -269,7 +298,9 @@ class StagedSolver:
         result.stages.append(StageResult("parity", True, parity_moves, 0, time.perf_counter() - began))
         result.path += parity_moves
 
-        stage = self._search("finish", self.engine3, stages.to_3x3(state))
+        oriented, to_original = orient_3x3(stages.to_3x3(state))
+        stage = self._search("finish", self.engine3, oriented)
+        stage.path = [to_original[t] for t in stage.path]
         result.stages.append(stage)
         if not stage.solved:
             return result

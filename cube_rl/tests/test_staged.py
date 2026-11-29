@@ -192,3 +192,31 @@ def test_finish_stage_can_use_its_own_search():
     assert solver.finish_settings is beam and solver.edges_settings is solver.settings
     assert_solves(solver, play("Rw U"))
 
+
+def test_orient_3x3_maps_moves_back_to_the_original_orientation():
+    from cube_rl.staged import orient_3x3
+    from cube_rl.moves import apply_sequence, move_table
+    from cube_rl.coords import solved_state
+    table3 = move_table(3)
+    for rotation in stages.whole_cube_rotations(3):
+        scrambled = apply_sequence(solved_state(3), "R U F' L2 D B'".split(), table3)
+        state = scrambled[rotation]                  # the same cube, held another way
+        oriented, to_original = orient_3x3(state)
+        assert np.array_equal(oriented, scrambled)
+        # a solution found on the oriented cube, mapped back, solves the original
+        found = "B D' L2 F U' R'".split()
+        assert np.array_equal(apply_sequence(oriented, found, table3), solved_state(3))
+        mapped = apply_sequence(state, [to_original[t] for t in found], table3)
+        faces = mapped.reshape(6, 9)
+        assert (faces == faces[:, :1]).all()
+
+
+def test_finish_runs_on_a_rotated_reduced_cube():
+    # Uw Dw' turns the whole 4x4, so its centers no longer read U..B = 0..5.
+    from cube_rl.moves import apply_sequence, move_table
+    from cube_rl.coords import solved_state
+    state = apply_sequence(solved_state(4), "Uw Dw' R U".split(), move_table(4))
+    solver = StagedSolver(device="cpu")
+    result = solver.solve(state)
+    assert result.solved
+    assert [s.name for s in result.stages] == ["centers", "edges", "parity", "finish"]
