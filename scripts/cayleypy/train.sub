@@ -14,6 +14,8 @@
 # examples (the pretrained model 444 used 8192).
 # Settings come from the environment; defaults are model 444's architecture:
 #   EPOCHS=16  HD1=1010  HD2=592  NRD=4  BATCH=10000  K_MAX=45  LR=0.001
+#   GPU_HOURS=<h>: train until h GPU-hours of training time instead (EPOCHS then
+#   defaults to 1000000, an upper bound). Pick another GPU with --gres on sbatch.
 # Weights are saved at epochs 1, 2, 4, 8, ... and at the last epoch. A checkpoint is
 # saved every CKPT_EVERY epochs (default 100) and when Slurm stops the job, so a
 # preempted job is requeued and resumes where it stopped, under the same model id.
@@ -24,11 +26,15 @@
 #   mkdir -p slurm_out
 #   sbatch --export=ALL,EPOCHS=16 scripts/cayleypy/train.sub              # short run: measures s/epoch
 #   sbatch --time=09:00:00 --export=ALL,EPOCHS=600 scripts/cayleypy/train.sub
+#   sbatch --gres=gpu:nvidia_l40s:1 --time=06:00:00 --export=ALL,GPU_HOURS=4 scripts/cayleypy/train.sub
 set -euo pipefail
 REPO=$PWD
 PY=$REPO/third_party/cayleypy-cube/.venv/bin/python
 [ -x "$PY" ] || { echo "run scripts/cayleypy/setup.sh first (from the repo root)" >&2; exit 1; }
-EPOCHS=${EPOCHS:-16}; HD1=${HD1:-1010}; HD2=${HD2:-592}; NRD=${NRD:-4}
+GPU_HOURS=${GPU_HOURS:-}
+if [ -n "$GPU_HOURS" ]; then EPOCHS=${EPOCHS:-1000000}; BUDGET_ARGS=(--gpu-hours "$GPU_HOURS")
+else EPOCHS=${EPOCHS:-16}; BUDGET_ARGS=(); fi
+HD1=${HD1:-1010}; HD2=${HD2:-592}; NRD=${NRD:-4}
 BATCH=${BATCH:-10000}; K_MAX=${K_MAX:-45}; LR=${LR:-0.001}; CKPT_EVERY=${CKPT_EVERY:-100}
 OUT=${OUT:-$REPO/runs/cayley-train/${SLURM_JOB_ID:-local-$(date +%s)}}
 mkdir -p "$OUT"
@@ -40,4 +46,4 @@ nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv | tee -a "$
 cd third_party/cayleypy-cube
 exec "$PY" "$REPO/scripts/cayleypy/train_resumable.py" --out "$OUT" --checkpoint-every "$CKPT_EVERY" \
     --group_id 2 --target_id 0 --epochs "$EPOCHS" --hd1 "$HD1" --hd2 "$HD2" --nrd "$NRD" \
-    --batch_size "$BATCH" --K_max "$K_MAX" --lr "$LR" --device_id 0
+    --batch_size "$BATCH" --K_max "$K_MAX" --lr "$LR" --device_id 0 "${BUDGET_ARGS[@]}"

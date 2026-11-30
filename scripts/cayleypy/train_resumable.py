@@ -14,6 +14,10 @@ the training log is cut back to the checkpoint's epoch so no epoch is counted
 twice. Weights are still saved at epochs 1, 2, 4, ... and at the last epoch, under
 CayleyPy's names, so test.py and eval.sub load them unchanged.
 
+With --gpu-hours, training stops after the first epoch that brings the training
+time (summed over attempts) to that budget; --epochs is then only an upper bound.
+CayleyPy's learning rate is constant, so stopping early changes nothing else.
+
 When training finishes it writes <out>/budget.json. gpu_hours counts training
 time summed over every attempt, not the time lost to preemption.
 """
@@ -38,8 +42,10 @@ from train import save_model_id  # noqa: E402
 
 
 class ResumableTrainer(Trainer):
-    def __init__(self, *args, checkpoint: Path, checkpoint_every: int, seconds_used: float = 0.0, **kwargs):
+    def __init__(self, *args, checkpoint: Path, checkpoint_every: int, seconds_used: float = 0.0,
+                 gpu_hours: float | None = None, **kwargs):
         super().__init__(*args, **kwargs)
+        self.seconds_budget = None if gpu_hours is None else gpu_hours * 3600
         self.checkpoint = checkpoint
         self.checkpoint_every = checkpoint_every
         self.seconds_used = seconds_used
@@ -57,9 +63,10 @@ class ResumableTrainer(Trainer):
         self.net.load_state_dict(ckpt["net"])
         self.optimizer.load_state_dict(ckpt["optimizer"])
         self.epoch, self.id, self.seconds_used = ckpt["epoch"], ckpt["model_id"], ckpt["seconds_used"]
-        torch.set_rng_state(ckpt["torch_rng"])
+        # RNG states must be CPU ByteTensors; torch.load(map_location=cuda) moves them.
+        torch.set_rng_state(ckpt["torch_rng"].cpu())
         if ckpt["cuda_rng"] is not None and torch.cuda.is_available():
-            torch.cuda.set_rng_state_all(ckpt["cuda_rng"])
+            torch.cuda.set_rng_state_all([s.cpu() for s in ckpt["cuda_rng"]])
 
     def save_checkpoint(self) -> None:
         tmp = self.checkpoint.with_suffix(".tmp")
@@ -69,6 +76,8 @@ class ResumableTrainer(Trainer):
     def run(self) -> None:
         train_loss = float("nan")
         while self.epoch < self.num_epochs:
+            if self.seconds_budget is not None and self.seconds_used >= self.seconds_budget:
+                break   # a job resumed after the budget was already spent
             start = time.time()
             self.epoch += 1
 
@@ -96,6 +105,9 @@ class ResumableTrainer(Trainer):
                 sys.exit(143)
             if self.epoch % self.checkpoint_every == 0:
                 self.save_checkpoint()
+            if self.seconds_budget is not None and self.seconds_used >= self.seconds_budget:
+                print(f"[{now()}] GPU-hour budget reached at epoch {self.epoch}.", flush=True)
+                break
 
         if (self.epoch & (self.epoch - 1)) != 0:
             torch.save(self.net.state_dict(), f"{self.weights_dir}/{self.name}_{self.id}_e{self.epoch:05d}.pth")
@@ -119,6 +131,7 @@ def main(argv=None) -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--out", type=Path, required=True, help="run directory; holds checkpoint.pt and budget.json")
     p.add_argument("--checkpoint-every", type=int, default=100, help="epochs between checkpoints")
+    p.add_argument("--gpu-hours", type=float, help="stop once training time reaches this many GPU-hours")
     # The same settings, names and defaults as CayleyPy's train.py
     p.add_argument("--epochs", type=int, default=256)
     p.add_argument("--batch_size", type=int, default=10000)
@@ -163,7 +176,8 @@ def main(argv=None) -> None:
     trainer = ResumableTrainer(net=model, num_epochs=args.epochs, device=device, batch_size=args.batch_size,
                                lr=args.lr, name=name, K_min=args.K_min, K_max=args.K_max, all_moves=all_moves,
                                inverse_moves=inverse_moves, V0=V0, α=1,
-                               checkpoint=checkpoint, checkpoint_every=args.checkpoint_every)
+                               checkpoint=checkpoint, checkpoint_every=args.checkpoint_every,
+                               gpu_hours=args.gpu_hours)
 
     if checkpoint.exists():
         trainer.load(torch.load(checkpoint, weights_only=False, map_location=device))
@@ -172,7 +186,7 @@ def main(argv=None) -> None:
               f"({trainer.seconds_used / 3600:.2f} training hours so far).")
     else:
         args_dict = vars(args).copy()
-        del args_dict["out"], args_dict["checkpoint_every"]
+        del args_dict["out"], args_dict["checkpoint_every"], args_dict["gpu_hours"]
         args_dict.update(weights="", model_name=name, model_mode=mode, model_id=trainer.id,
                          num_parameters=count_parameters(model))
         with open(f"{trainer.log_dir}/model_{name}_{trainer.id}.json", "w") as f:
@@ -187,7 +201,8 @@ def main(argv=None) -> None:
 
     examples = trainer.epoch * trainer.walkers_num * (args.K_max - args.K_min + 1)
     summary = {"model_id": trainer.id, "epochs": trainer.epoch, "training_examples": examples,
-               "gpu_hours": round(trainer.seconds_used / 3600, 3),
+               "gpu_hours": round(trainer.seconds_used / 3600, 3), "gpu_hours_budget": args.gpu_hours,
+               "gpu": torch.cuda.get_device_name(device) if device.type == "cuda" else "cpu",
                "seconds_per_epoch": round(trainer.seconds_used / trainer.epoch, 1),
                "hd1": args.hd1, "hd2": args.hd2, "nrd": args.nrd, "batch_size": args.batch_size}
     shutil.copy(f"{trainer.log_dir}/model_{name}_{trainer.id}.json", args.out)
