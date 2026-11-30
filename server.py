@@ -21,7 +21,8 @@ from cube_rl.search import bwas, net_heuristic
 from cube_rl.heuristics import exact_heuristic
 from cube_rl.bfs import exact_table
 from cube_rl.serve import parse_facelets, solve as solve_2x2
-from cube_rl.staged import StagedSolver
+from cube_rl.staged import SearchSettings, StagedSolver
+from cube_rl.edge_pairing import EdgePairer
 from cube_rl.coords import FACE_ORDER
 from cube_rl.davi import DaviTrainer
 import numpy as np
@@ -61,16 +62,33 @@ if heuristic_2x2 is None:
     heuristic_2x2 = exact_heuristic(table_2x2)
     print("2x2 solver loaded with exact distance table fallback.")
 
-# Load 4x4 staged solver (centers, edges, finish checkpoints if present, else hand-written)
+# Load 4x4 staged solver (centers net -> hand-coded edge pairer -> parity -> oriented 3x3 beam finish)
 CENTERS_4X4 = os.environ.get("CUBE_4X4_CENTERS_CHECKPOINT", "runs/4x4-stage1-l40/checkpoint.pt")
-EDGES_4X4 = os.environ.get("CUBE_4X4_EDGES_CHECKPOINT", "runs/4x4-stage2-l40/checkpoint.pt")
+PAIRER_DEPTH_4X4 = int(os.environ.get("CUBE_4X4_PAIRER_DEPTH", "3" if DEVICE.startswith("cuda") else "2"))
+FINISH_BEAM_WIDTH_4X4 = int(os.environ.get("CUBE_4X4_FINISH_BEAM_WIDTH", "100000" if DEVICE.startswith("cuda") else "4000"))
 staged_4x4_checkpoints = {
     "centers": CENTERS_4X4 if Path(CENTERS_4X4).exists() else None,
-    "edges": EDGES_4X4 if Path(EDGES_4X4).exists() else None,
+    "edges": None,
     "finish": CHECKPOINT_PATH if Path(CHECKPOINT_PATH).exists() else None,
 }
-staged_4x4 = StagedSolver.from_checkpoints(**staged_4x4_checkpoints, device=DEVICE)
-print(f"4x4 StagedSolver loaded (checkpoints={staged_4x4_checkpoints})")
+staged_4x4_pairer = EdgePairer(device=DEVICE, setup_depth=PAIRER_DEPTH_4X4)
+staged_4x4_finish_settings = SearchSettings(
+    method="beam",
+    beam_width=FINISH_BEAM_WIDTH_4X4,
+    beam_steps=40,
+    time_limit=60.0,
+)
+staged_4x4 = StagedSolver.from_checkpoints(
+    **staged_4x4_checkpoints,
+    device=DEVICE,
+    edge_pairer=staged_4x4_pairer,
+    finish_settings=staged_4x4_finish_settings,
+)
+print(
+    f"4x4 StagedSolver loaded (centers={staged_4x4_checkpoints['centers']}, "
+    f"edges=EdgePairer(depth={PAIRER_DEPTH_4X4}), finish={staged_4x4_checkpoints['finish']}, "
+    f"finish_beam={FINISH_BEAM_WIDTH_4X4})"
+)
 
 
 
@@ -85,7 +103,13 @@ def get_status():
         "device": str(solver.device),
         "num_stickers": solver.engine.num_stickers,
         "num_moves": solver.engine.num_moves,
-        "staged_4x4": {k: (v is not None) for k, v in staged_4x4_checkpoints.items()},
+        "staged_4x4": {
+            "centers": staged_4x4_checkpoints["centers"] is not None,
+            "edges": "pairer",
+            "pairer_setup_depth": PAIRER_DEPTH_4X4,
+            "finish": staged_4x4_checkpoints["finish"] is not None,
+            "finish_search": "beam",
+        },
     })
 
 
@@ -152,7 +176,7 @@ def solve():
                 "time_ms": round(total_sec * 1000, 2),
                 "expansions": total_nodes,
                 "predicted_cost": len(res.path),
-                "method_used": "Staged 4x4 (BWAS)",
+                "method_used": "Staged 4x4 (Pairer + Beam)",
                 "failed_stage": res.failed_stage,
                 "stages": [
                     {
