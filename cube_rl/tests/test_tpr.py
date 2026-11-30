@@ -78,3 +78,18 @@ def test_tpr_solutions_replay_to_solved_in_our_engine():
         records = evaluate(states, solver)
     assert summarise(records)["solved"] == len(states)
     assert records[0]["moves"] == 1
+
+
+@pytest.mark.skipif(not built, reason="TPR not built; run scripts/tpr/setup.sh")
+def test_report_counts_both_metrics(tmp_path, monkeypatch):
+    import json
+
+    from cube_rl import eval_4x4
+    from cube_rl.tpr import main
+
+    write = eval_4x4.write_report
+    monkeypatch.setattr(eval_4x4, "write_report", lambda report, label: write(report, label, tmp_path / "r.json"))
+    main(["--count", "2", "--report"])
+    summary = json.loads((tmp_path / "r.json").read_text())["summary"]
+    assert summary["solved"] == 2
+    assert summary["mean_uqtm"] > summary["mean_our_moves"]  # wide and half turns count 2 in UQTM
