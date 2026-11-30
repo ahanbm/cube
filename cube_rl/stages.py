@@ -84,6 +84,23 @@ def wing_partners() -> np.ndarray:
     return np.array(partners)
 
 
+@lru_cache(maxsize=None)
+def edge_wing_groups() -> np.ndarray:
+    """The 48 wing stickers grouped by edge, (12, 4): both wings of each edge.
+
+    Zeroing the inner-layer (+-1) coordinate of a wing's position gives the
+    position of the 3x3 edge it belongs to.
+    """
+    centres = cubie_centres(N)
+    groups: dict[tuple, list[int]] = {}
+    for i in wing_indices():
+        edge = tuple(np.where(np.abs(centres[i]) == 1, 0, centres[i]))
+        groups.setdefault(edge, []).append(int(i))
+    table = np.array(sorted(groups.values()))
+    assert table.shape == (12, 4), table.shape
+    return table
+
+
 # --- valid colour layouts ----------------------------------------------------
 
 @lru_cache(maxsize=None)
@@ -151,6 +168,37 @@ def edges_paired(states):
     wings = states[..., _like(wing_indices(), states, "wing_indices")]
     partners = states[..., _like(wing_partners(), states, "wing_partners")]
     return (wings == partners).all(-1)
+
+
+def paired_edge_count(states):
+    """How many of the 12 edges have both wings paired, (...,)."""
+    groups = _like(edge_wing_groups(), states, "edge_wing_groups")
+    partners = _like(_partner_of_sticker(), states, "partner_of_sticker")
+    stickers = states[..., groups]                     # (..., 12, 4)
+    matched = stickers == states[..., partners[groups]]
+    return matched.all(-1).sum(-1)
+
+
+@lru_cache(maxsize=None)
+def _partner_of_sticker() -> np.ndarray:
+    """wing_partners() as a full 96-entry lookup: sticker -> its partner sticker."""
+    lookup = np.arange(6 * N * N)
+    lookup[wing_indices()] = wing_partners()
+    return lookup
+
+
+@lru_cache(maxsize=None)
+def edges_at_least(k: int):
+    """Goal test: centers solved and at least `k` of the 12 edges paired (any k).
+    edges_at_least(12) accepts exactly the states is_reduced accepts."""
+    if not 0 <= k <= 12:
+        raise ValueError(f"k must be between 0 and 12, got {k}")
+
+    def goal(states):
+        return centers_solved(states) & (paired_edge_count(states) >= k)
+
+    goal.__name__ = f"edges_at_least_{k}"
+    return goal
 
 
 def is_reduced(states):

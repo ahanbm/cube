@@ -129,3 +129,94 @@ def test_edges_stage_can_use_a_stage2_checkpoint(tmp_path):
 def test_edges_checkpoint_must_be_stage2(tmp_path):
     with pytest.raises(ValueError, match="edges"):
         StagedSolver.from_checkpoints(edges=tiny_checkpoint(tmp_path, 4, stage="centers"), device="cpu")
+
+
+# --- edge sub-stages and beam search -------------------------------------------------
+
+def tiny_edges_checkpoint(tmp_path, target):
+    trainer = DaviTrainer(DaviConfig(
+        n=4, stage="edges", edges_target=target, device="cpu", batch_size=8, hidden1=16, hidden2=8,
+        num_blocks=1, eval_interval=0, eval_per_depth=1, checkpoint_interval=0,
+        run_dir=str(tmp_path / f"edges{target}"),
+    ))
+    return trainer.save_checkpoint()
+
+
+def test_split_edges_run_each_sub_stage_in_order():
+    solver = StagedSolver("cpu", settings=SearchSettings(time_limit=30), edge_targets=(4, 8, 12))
+    result = assert_solves(solver, play("Rw U Fw"))
+    assert [s.name for s in result.stages] == ["centers", "edges4", "edges8", "edges12", "parity", "finish"]
+
+
+def test_edge_targets_must_rise_and_end_at_twelve():
+    for bad in [(4, 8), (8, 4, 12), (0, 12), (4, 4, 12)]:
+        with pytest.raises(ValueError, match="edge targets"):
+            StagedSolver("cpu", edge_targets=bad)
+
+
+def test_one_edges_heuristic_per_sub_stage():
+    with pytest.raises(ValueError, match="edges heuristics"):
+        StagedSolver("cpu", edges=[None, None], edge_targets=(4, 8, 12))
+
+
+def test_sub_stage_checkpoints_must_match_their_targets(tmp_path):
+    four, twelve = tiny_edges_checkpoint(tmp_path, 4), tiny_edges_checkpoint(tmp_path, None)
+    solver = StagedSolver.from_checkpoints(edges=[four, "none", twelve], edge_targets=(4, 8, 12),
+                                           device="cpu")
+    assert solver.edge_stages == ["edges4", "edges8", "edges12"]
+    with pytest.raises(ValueError, match="trained to pair 12"):
+        StagedSolver.from_checkpoints(edges=[twelve, "none", twelve], edge_targets=(4, 8, 12),
+                                      device="cpu")
+
+
+def test_beam_search_can_run_the_edges_sub_stages():
+    beam = SearchSettings(method="beam", beam_width=2000, beam_steps=20, time_limit=30)
+    solver = StagedSolver("cpu", settings=SearchSettings(time_limit=30), edges_settings=beam,
+                          edge_targets=(6, 12))
+    assert_solves(solver, play("Rw U Fw R"))
+
+
+def test_beam_search_can_run_every_stage():
+    beam = SearchSettings(method="beam", beam_width=2000, beam_steps=20, time_limit=30)
+    assert_solves(StagedSolver("cpu", settings=beam), play("Rw U F"))
+
+
+def test_unknown_search_method_is_rejected():
+    with pytest.raises(ValueError, match="method"):
+        SearchSettings(method="dfs")
+
+
+def test_finish_stage_can_use_its_own_search():
+    beam = SearchSettings(method="beam", beam_width=2000, beam_steps=20, time_limit=30)
+    solver = StagedSolver("cpu", settings=SearchSettings(time_limit=30), finish_settings=beam)
+    assert solver.finish_settings is beam and solver.edges_settings is solver.settings
+    assert_solves(solver, play("Rw U"))
+
+
+def test_orient_3x3_maps_moves_back_to_the_original_orientation():
+    from cube_rl.staged import orient_3x3
+    from cube_rl.moves import apply_sequence, move_table
+    from cube_rl.coords import solved_state
+    table3 = move_table(3)
+    for rotation in stages.whole_cube_rotations(3):
+        scrambled = apply_sequence(solved_state(3), "R U F' L2 D B'".split(), table3)
+        state = scrambled[rotation]                  # the same cube, held another way
+        oriented, to_original = orient_3x3(state)
+        assert np.array_equal(oriented, scrambled)
+        # a solution found on the oriented cube, mapped back, solves the original
+        found = "B D' L2 F U' R'".split()
+        assert np.array_equal(apply_sequence(oriented, found, table3), solved_state(3))
+        mapped = apply_sequence(state, [to_original[t] for t in found], table3)
+        faces = mapped.reshape(6, 9)
+        assert (faces == faces[:, :1]).all()
+
+
+def test_finish_runs_on_a_rotated_reduced_cube():
+    # Uw Dw' turns the whole 4x4, so its centers no longer read U..B = 0..5.
+    from cube_rl.moves import apply_sequence, move_table
+    from cube_rl.coords import solved_state
+    state = apply_sequence(solved_state(4), "Uw Dw' R U".split(), move_table(4))
+    solver = StagedSolver(device="cpu")
+    result = solver.solve(state)
+    assert result.solved
+    assert [s.name for s in result.stages] == ["centers", "edges", "parity", "finish"]

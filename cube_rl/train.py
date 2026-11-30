@@ -3,12 +3,16 @@
     python -m cube_rl.train --n 2 --iterations 5000 --run-dir runs/2x2
     python -m cube_rl.train --resume runs/2x2 --iterations 10000
 
+On SIGTERM it checkpoints after the current iteration and exits with status 143.
+
 Writes config.json, log.jsonl and checkpoint.pt into the run directory.
 """
 
 from __future__ import annotations
 
 import argparse
+import signal
+import sys
 from dataclasses import fields
 from pathlib import Path
 
@@ -40,7 +44,13 @@ def main(argv=None):
     else:
         trainer = DaviTrainer(DaviConfig(**args))
 
+    # Slurm sends SIGTERM on preemption and at the time limit: finish the current
+    # iteration, checkpoint, and exit 143 so a requeued job resumes from there.
+    # (Periodic checkpoints still matter: with GraceTime=0 SIGKILL may follow at once.)
+    signal.signal(signal.SIGTERM, lambda *_: setattr(trainer, "stop_requested", True))
     trainer.train()
+    if trainer.stop_requested:
+        sys.exit(143)
 
 
 if __name__ == "__main__":
