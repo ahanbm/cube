@@ -143,6 +143,9 @@ def main(argv=None):
     parser.add_argument("--depth", type=int, default=1000)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--json", help="write per-cube records and the summary to this path")
+    parser.add_argument("--report", action="store_true",
+                        help="also write an eval_4x4 report (both move metrics) to runs/eval_4x4/, "
+                             "for `python -m cube_rl.eval_4x4 summary`; needs the default test set")
     args = parser.parse_args(argv)
 
     states = make_test_set(args.count, args.depth, args.seed)
@@ -152,6 +155,14 @@ def main(argv=None):
     print(json.dumps(summary, indent=2))
     if args.json:
         Path(args.json).write_text(json.dumps({"summary": summary, "records": records}, indent=2))
+    if args.report:
+        from . import eval_4x4
+
+        if (args.depth, args.seed) != (1000, 0):
+            parser.error("--report needs the shared test set (--depth 1000 --seed 0)")
+        report = eval_4x4.score("ours", [r["solution"] for r in records], [r["seconds"] for r in records],
+                                "tpr", limit=args.count, config={"model": "TPR"})
+        eval_4x4.print_summary(report, eval_4x4.write_report(report, "TPR"))
 
 
 if __name__ == "__main__":
