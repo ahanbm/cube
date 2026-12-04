@@ -5,8 +5,9 @@ import { Net2DRenderer } from './graphics/net2dRenderer.js';
 import { generateScramble } from './engine/scrambler.js';
 import { getSolutionMoves, groupSolutionSteps } from './engine/solver.js';
 import { sounds } from './audio/soundEffects.js';
-import { COLOR_THEMES, MOVE_DEFS } from './engine/constants.js';
+import { COLOR_THEMES, MOVE_DEFS, INVERSE_MOVES } from './engine/constants.js';
 import { aiClient } from './engine/aiClient.js';
+import { STAGED_4X4_SOLVES } from './data/stagedSolves.js';
 
 // Face order of the Python engine's sticker array (cube_rl/coords.py)
 const FACE_ORDER = ['U', 'D', 'L', 'R', 'F', 'B'];
@@ -365,6 +366,24 @@ class RubiksApp {
       if (e.target === shortcutsModal) shortcutsModal.classList.remove('open');
     });
 
+    // 4x4 Benchmark Results modal
+    const resultsModal = document.getElementById('results-modal');
+    const openResults = () => resultsModal?.classList.add('open');
+    document.getElementById('btn-results')?.addEventListener('click', openResults);
+    document.getElementById('btn-open-results-modal')?.addEventListener('click', openResults);
+    document.getElementById('btn-mini-play-solve')?.addEventListener('click', () => {
+      if (STAGED_4X4_SOLVES.length > 0) {
+        this.loadRecordedSolve(STAGED_4X4_SOLVES[0], { autoPlay: true });
+      }
+    });
+    document.getElementById('btn-close-results-modal')?.addEventListener('click', () => {
+      resultsModal?.classList.remove('open');
+    });
+    resultsModal?.addEventListener('click', (e) => {
+      if (e.target === resultsModal) resultsModal.classList.remove('open');
+    });
+    this.renderRecordedSolves();
+
     // Timer widget click
     const timerWidget = document.getElementById('timer-widget');
     timerWidget.addEventListener('click', () => {
@@ -418,6 +437,7 @@ class RubiksApp {
     document.querySelectorAll('.slice-moves').forEach(el => { el.hidden = size !== 3; });
     document.querySelectorAll('.wide-moves').forEach(el => { el.hidden = size !== 4; });
     document.querySelectorAll('.size-3-only').forEach(el => { el.hidden = size === 2; });
+    document.querySelectorAll('.size-4-only').forEach(el => { el.hidden = size !== 4; });
     this.renderer.buildCube();
     this.resetCube();
   }
@@ -596,6 +616,109 @@ class RubiksApp {
     }
   }
 
+  renderRecordedSolves() {
+    const container = document.getElementById('results-solves-list');
+    if (!container) return;
+    container.innerHTML = '';
+    for (const solve of STAGED_4X4_SOLVES) {
+      const card = document.createElement('div');
+      card.className = 'solve-replay-card';
+      card.innerHTML = `
+        <div>
+          <div class="solve-replay-head">
+            <span class="solve-replay-title">${solve.title}</span>
+            <span class="solve-replay-badge">${solve.badge}</span>
+          </div>
+          <div class="solve-replay-summary">${solve.summary}</div>
+        </div>
+        <div class="solve-replay-actions">
+          <button class="solve-replay-btn" type="button">▶ Watch 3D</button>
+          <button class="solve-step-btn" type="button" title="Load scrambled cube and step through manually">Step</button>
+        </div>
+      `;
+      card.querySelector('.solve-replay-btn').addEventListener('click', () => {
+        this.loadRecordedSolve(solve, { autoPlay: true });
+      });
+      card.querySelector('.solve-step-btn').addEventListener('click', () => {
+        this.loadRecordedSolve(solve, { autoPlay: false });
+      });
+      container.appendChild(card);
+    }
+  }
+
+  loadRecordedSolve(solve, { autoPlay = true } = {}) {
+    document.getElementById('results-modal')?.classList.remove('open');
+    this.closeSolverAssistant();
+
+    // Switch to 4x4 mode if needed and sync the size toggle buttons
+    if (this.cubeState.size !== 4) {
+      document.querySelectorAll('#size-toggle .mod-btn').forEach((b) => {
+        b.classList.toggle('active', Number(b.dataset.size) === 4);
+      });
+      this.setCubeSize(4);
+    } else {
+      this.renderer.reset();
+    }
+
+    // Apply the exact scramble instantaneously without polluting user move history
+    this.cubeState.reset();
+    for (const move of solve.scramble) {
+      this.cubeState.applyMove(move, false);
+    }
+    this.renderer.syncMeshPositions();
+    this.updateNet();
+    this.updateHistoryUI();
+    this.resetTimer();
+
+    const allMoves = solve.stages.flatMap((s) => s.moves);
+    this.openSolverAssistant({
+      source: 'ai',
+      moves: allMoves,
+      metadata: {
+        method_used: solve.method_used,
+        expansions: solve.expansions,
+        time_ms: solve.time_ms,
+        stages: solve.stages,
+      },
+    });
+
+    if (autoPlay) {
+      // Use a brisk default speed for 80+ move 4x4 replays if slider is still at default 220ms
+      const speedSlider = document.getElementById('speed-slider');
+      if (speedSlider && parseInt(speedSlider.value, 10) >= 200) {
+        speedSlider.value = '110';
+        this.renderer.setAnimationDuration(110);
+      }
+      this.toggleAutoSolve();
+    }
+  }
+
+  jumpToStage(targetIndex) {
+    if (this.renderer.isAnimating) return;
+    if (this.isAutoSolving) {
+      this.toggleAutoSolve();
+    }
+    const clamped = Math.max(0, Math.min(targetIndex, this.solutionMoves.length));
+    while (this.solutionIndex < clamped) {
+      this.cubeState.applyMove(this.solutionMoves[this.solutionIndex], true);
+      this.solutionIndex++;
+    }
+    while (this.solutionIndex > clamped) {
+      this.solutionIndex--;
+      const inv = INVERSE_MOVES[this.solutionMoves[this.solutionIndex]];
+      if (inv) {
+        this.cubeState.applyMove(inv, false);
+        if (this.cubeState.history.length > 0) {
+          this.cubeState.history.pop();
+        }
+      }
+    }
+    this.renderer.syncMeshPositions();
+    this.updateNet();
+    this.updateHistoryUI();
+    this.updateSolverUI();
+  }
+
   openSolverAssistant(options = {}) {
     if (this.cubeState.isSolved()) {
       alert('Cube is already solved!');
@@ -648,9 +771,36 @@ class RubiksApp {
     if (options.source === 'ai' && options.metadata?.stages) {
       this.solutionSteps = options.metadata.stages
         .filter(s => s.moves.length > 0)
-        .map(s => ({ name: stageLabels[s.name] || s.name, moves: s.moves }));
+        .map(s => ({ key: s.name, name: stageLabels[s.name] || s.name, moves: s.moves }));
     } else {
       this.solutionSteps = groupSolutionSteps(this.solutionMoves);
+    }
+
+    // Build clickable stage jump bar when solving a 4x4 staged solution
+    const stagesBar = document.getElementById('solver-stages-bar');
+    if (stagesBar) {
+      if (options.source === 'ai' && options.metadata?.stages) {
+        const shortNames = { centers: '1. Ctr', edges: '2. Edg', parity: '3. Par', finish: '4. Fin' };
+        stagesBar.innerHTML = '';
+        let offset = 0;
+        this.solutionSteps.forEach((step) => {
+          const startIdx = offset;
+          offset += step.moves.length;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'stage-jump-pill';
+          btn.dataset.start = String(startIdx);
+          btn.dataset.end = String(offset);
+          btn.title = `Jump to ${step.name} (move ${startIdx + 1})`;
+          btn.innerHTML = `<span>${shortNames[step.key] || step.name}</span><span class="stage-jump-count">${step.moves.length}</span>`;
+          btn.addEventListener('click', () => this.jumpToStage(startIdx));
+          stagesBar.appendChild(btn);
+        });
+        stagesBar.hidden = false;
+      } else {
+        stagesBar.hidden = true;
+        stagesBar.innerHTML = '';
+      }
     }
 
     const solverCard = document.getElementById('solver-card');
@@ -696,39 +846,54 @@ class RubiksApp {
         this.toggleAutoSolve();
       }
     }
+    // Highlight active / completed stage pills
+    const stagesBar = document.getElementById('solver-stages-bar');
+    if (stagesBar && !stagesBar.hidden) {
+      stagesBar.querySelectorAll('.stage-jump-pill').forEach((pill) => {
+        const start = Number(pill.dataset.start);
+        const end = Number(pill.dataset.end);
+        pill.classList.toggle('done', this.solutionIndex >= end);
+        pill.classList.toggle('active', this.solutionIndex >= start && this.solutionIndex < end);
+      });
+    }
   }
 
-  executeNextSolutionStep() {
+  executeNextSolutionStep(onDone) {
     if (this.solutionIndex >= this.solutionMoves.length) return;
 
     const move = this.solutionMoves[this.solutionIndex];
     this.renderer.queueMove(move, () => {
       this.solutionIndex++;
       this.updateSolverUI();
+      if (onDone) onDone();
     });
   }
 
   toggleAutoSolve() {
     const playBtn = document.getElementById('btn-solver-play');
     if (this.isAutoSolving) {
-      clearInterval(this.autoSolveInterval);
+      clearTimeout(this.autoSolveInterval);
       this.isAutoSolving = false;
       playBtn.textContent = '▶ Play';
     } else {
       if (this.solutionIndex >= this.solutionMoves.length) {
-        this.openSolverAssistant();
+        this.jumpToStage(0);
       }
       this.isAutoSolving = true;
       playBtn.textContent = '⏸ Pause';
-      const delay = Math.max(this.renderer.animationDuration + 90, 260);
 
-      this.autoSolveInterval = setInterval(() => {
+      const stepLoop = () => {
+        if (!this.isAutoSolving) return;
         if (this.solutionIndex >= this.solutionMoves.length) {
           this.toggleAutoSolve();
           return;
         }
-        this.executeNextSolutionStep();
-      }, delay);
+        this.executeNextSolutionStep(() => {
+          if (!this.isAutoSolving) return;
+          this.autoSolveInterval = setTimeout(stepLoop, 30);
+        });
+      };
+      stepLoop();
     }
   }
 
@@ -819,6 +984,7 @@ class RubiksApp {
       if (e.key === 'Escape') {
         document.getElementById('shortcuts-modal').classList.remove('open');
         document.getElementById('ai-offline-modal')?.classList.remove('open');
+        document.getElementById('results-modal')?.classList.remove('open');
         this.closeSolverAssistant();
         return;
       }
