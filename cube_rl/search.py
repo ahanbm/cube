@@ -380,7 +380,9 @@ def beam_search(
         candidates = kids[first]
         scores = torch.cat([heuristic(candidates[i:i + chunk]).float().to(device)
                             for i in range(0, candidates.shape[0], chunk)])
-        keep = torch.topk(scores, min(width, scores.numel()), largest=False).indices
+        # A stable sort breaks ties by generation order, the same on every device;
+        # topk's tie order is platform-dependent, which changed results between machines.
+        keep = torch.sort(scores, stable=True).indices[:width]
 
         j = flat_index[first[keep]]
         parents.append(j // m)
