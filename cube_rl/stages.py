@@ -33,14 +33,14 @@ N = 4
 
 # Our notation has no inner-slice moves, so slice turns are written as a wide
 # turn plus the opposite outer turn: r = Rw R', l = Lw L', r2 = Rw2 R2.
-#   OLL parity, "r2 B2 U2 l U2 r' U2 r U2 F2 r F2 l' B2 r2": flips one edge and
-#     changes nothing else (4 stickers).
+#   OLL parity, the wide-turn form of "r2 B2 U2 l U2 r' U2 r U2 F2 r F2 l' B2 r2"
+#     (15 moves; the inner-slice form is 22 in our metric): flips the UF edge and
+#     also moves the UL and UR edges and the two top front corners, which the 3x3
+#     stage solves anyway.
 #   PLL parity, "r2 U2 r2 Uw2 r2 Uw2": swaps two opposite top-layer edges and
 #     also half-turns the top layer; the 3x3 stage undoes the half-turn.
 # Both keep the cube reduced and toggle only their own parity (tests/test_stages.py).
-OLL_PARITY_ALG = (
-    "Rw2 R2 B2 U2 Lw L' U2 Rw' R U2 Rw R' U2 F2 Rw R' F2 Lw' L B2 Rw2 R2"
-)
+OLL_PARITY_ALG = "Rw2 B2 U2 Lw U2 Rw' U2 Rw U2 F2 Rw F2 Lw' B2 Rw2"
 PLL_PARITY_ALG = "Rw2 R2 U2 Rw2 R2 Uw2 Rw2 R2 Uw2"
 
 
