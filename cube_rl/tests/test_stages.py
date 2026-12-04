@@ -123,8 +123,21 @@ def test_parity_algorithms_toggle_only_their_own_flag():
         assert (bool(oll[0]), bool(pll[0])) == expected
 
 
-def test_oll_parity_algorithm_touches_only_one_edge():
-    assert int((play(S.OLL_PARITY_ALG) != SOLVED).sum()) == 4
+def test_oll_parity_algorithm_flips_uf_keeps_reduction_and_toggles_only_oll():
+    """What fix_parity relies on. The sequence also moves other last-layer pieces,
+    which the 3x3 stage solves, so those are not pinned here."""
+    from cube_rl.coords import cubie_centres
+
+    state = play(S.OLL_PARITY_ALG)
+    centres = cubie_centres(4)
+    uf_wings = [i for i in range(96) if abs(centres[i][0]) == 1 and tuple(centres[i][1:]) == (3, 3)]
+    u_face, f_face = int(SOLVED[uf_wings[0]]), int(SOLVED[uf_wings[-1]])
+    assert len(uf_wings) == 4 and {u_face, f_face} == {0, 4}
+    # each UF wing sticker now shows the other face's colour: the edge is flipped in place
+    assert all(int(state[i]) == (f_face if SOLVED[i] == u_face else u_face) for i in uf_wings)
+    assert S.is_reduced(state)
+    assert np.array_equal(state[S.center_indices()], SOLVED[S.center_indices()])
+    assert [bool(f[0]) for f in S.parity(state)] == [True, False]
 
 
 @pytest.mark.parametrize("oll,pll", [(False, False), (True, False), (False, True), (True, True)])
