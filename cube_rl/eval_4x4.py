@@ -2,6 +2,7 @@
 
     python -m cube_rl.eval_4x4 make-test-set
     python -m cube_rl.eval_4x4 run --test-set santa --beam 262144 --limit 20
+    python -m cube_rl.eval_4x4 run-naive --test-set all
     python -m cube_rl.eval_4x4 score --solver staged --test-set ours --limit 50 --solutions sols.json
     python -m cube_rl.eval_4x4 summary            # one table (and chart) of every report
 
@@ -141,6 +142,9 @@ def summarise(records: list[dict]) -> dict:
     def mean(key):
         return round(statistics.mean(r[key] for r in solved), 2) if solved else None
 
+    def fmt_seconds(value: float) -> float:
+        return round(value, 4) if value < 0.1 else round(value, 2)
+
     return {
         "cubes": len(records),
         "solved": len(solved),
@@ -149,8 +153,8 @@ def summarise(records: list[dict]) -> dict:
         "found_but_not_solved": sum(r["found"] and not r["solved"] for r in records),
         "mean_uqtm": mean("uqtm"),
         "mean_our_moves": mean("our_moves"),
-        "mean_seconds": round(statistics.mean(times), 2) if times else None,
-        "median_seconds": round(statistics.median(times), 2) if times else None,
+        "mean_seconds": fmt_seconds(statistics.mean(times)) if times else None,
+        "median_seconds": fmt_seconds(statistics.median(times)) if times else None,
     }
 
 
@@ -380,6 +384,11 @@ def main(argv=None):
     p.add_argument("--cpu", action="store_true", help="hide the GPUs from CayleyPy")
     p.add_argument("--out", type=Path, help="report path (default: runs/eval_4x4/<name>.json)")
 
+    p = commands.add_parser("run-naive", help="run the naive beginner 4x4 reduction solver on a test set")
+    p.add_argument("--test-set", choices=(*TEST_SETS, "all"), default="all")
+    p.add_argument("--limit", type=int, help="only the first LIMIT cubes")
+    p.add_argument("--out", type=Path, help="report path (only valid for a single test set)")
+
     p = commands.add_parser("score", help="check another solver's solutions and write a report")
     p.add_argument("--solver", required=True, help="name for the report, e.g. staged, unstaged, tpr")
     p.add_argument("--test-set", choices=TEST_SETS, required=True)
@@ -400,6 +409,16 @@ def main(argv=None):
     elif args.command == "run":
         report = run(args)
         sys.exit(print_summary(report, write_report(report, f"{args.model_id}-B{args.beam}", args.out)))
+    elif args.command == "run-naive":
+        from . import naive_4x4
+
+        sets = TEST_SETS if args.test_set == "all" else (args.test_set,)
+        exit_code = 0
+        for name in sets:
+            report = naive_4x4.run_on_test_set(name, args.limit)
+            out = write_report(report, "beginner", args.out if len(sets) == 1 else None)
+            exit_code |= print_summary(report, out)
+        sys.exit(exit_code)
     elif args.command == "score":
         entries = json.loads(args.solutions.read_text())
         hardware = {**_machine(), "device": args.device} if args.device else None
